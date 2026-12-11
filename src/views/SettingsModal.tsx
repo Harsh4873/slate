@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Download,
   HardDrive,
   LoaderCircle,
@@ -222,6 +223,16 @@ export function SettingsModal({ state, storageMode, updateSettings, replaceState
           </div>
           {importError && <p className="data-error" role="alert">{importError}</p>}
           <p className="settings-note">Local-first and private: everything works offline, the cloud copy only keeps your devices aligned, and the whole record exports to one JSON file.</p>
+        </section>
+
+        <section className="settings-group">
+          <div className="settings-group-heading">
+            <h3>Help</h3>
+            <span className="settings-group-note">How Slate works</span>
+          </div>
+          <a className="button button-secondary" href={`${import.meta.env.BASE_URL}documentation/`}>
+            <BookOpen aria-hidden="true" /> Documentation
+          </a>
         </section>
       </div>
     </Modal>

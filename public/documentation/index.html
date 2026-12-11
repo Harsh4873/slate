@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+<title>Slate · Documentation</title>
+<meta name="description" content="A private, local-first checklist: every list on one board, a focus timer on every task, and quiet sync between devices.">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<style>
+/* harsh.bet docs kit v1. One self-contained page per app; edit --accent per app. */
+:root{
+  --accent:#2f6db3;--accent-ink:var(--accent);
+  --bg:#f7f7f5;--panel:#ffffff;--panel-2:#f1f1ee;--ink:#17181b;--ink-2:#4a4d55;--ink-3:#7a7e88;
+  --line:#e3e3df;--code:#f3f2ee;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --soft:color-mix(in oklab,var(--accent) 12%,transparent);
+  --soft-2:color-mix(in oklab,var(--accent) 22%,transparent);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root{--accent-ink:color-mix(in oklab,var(--accent) 50%,#fff);
+  --bg:#0e0f12;--panel:#16181d;--panel-2:#1c1f25;--ink:#eceef2;--ink-2:#b7bcc6;--ink-3:#868c98;
+  --line:#272b33;--code:#1b1e24;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:hidden}
+a{color:var(--accent-ink);text-underline-offset:2px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:var(--panel);padding:8px 12px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);
+  background:color-mix(in oklab,var(--bg) 82%,transparent);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;min-width:0}
+.dot{width:22px;height:22px;border-radius:7px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
+.brand small{color:var(--ink-3);font-weight:500}
+.bar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px;font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent-ink);color:#fff}
+
+/* hero */
+.hero{max-width:1180px;margin:0 auto;padding:44px 20px 8px}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent-ink);background:var(--soft);padding:7px 10px;border-radius:999px}
+.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-.02em;margin:16px 0 10px}
+.hero p.lede{font-size:clamp(17px,2.2vw,20px);color:var(--ink-2);max-width:760px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
+
+/* layout */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav.toc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
+nav.toc a{display:block;padding:6px 10px;border-left:2px solid var(--line);color:var(--ink-2);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent-ink);background:var(--soft);border-radius:0 8px 8px 0}
+nav.toc details summary{display:none}
+main{min-width:0}
+section{scroll-margin-top:80px;padding-top:8px;margin-bottom:56px}
+h2{font-size:clamp(24px,3.2vw,30px);letter-spacing:-.01em;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+h2 .n{font:600 13px/1 var(--mono);color:var(--accent-ink);background:var(--soft);padding:6px 8px;border-radius:8px}
+h3{font-size:19px;margin:28px 0 8px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.sub{color:var(--ink-2);margin:0 0 18px}
+p,li{color:var(--ink)}
+ul,ol{padding-left:22px}
+li+li{margin-top:4px}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+
+/* cards */
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+.card .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent-ink);margin-bottom:10px;font-size:18px}
+.stat{font:700 clamp(24px,3vw,30px)/1.1 var(--sans);letter-spacing:-.02em}
+.stat+small{color:var(--ink-3);font-size:13px}
+
+/* flow diagram */
+.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;overflow-x:auto;padding-bottom:4px}
+.flow .step{flex:1 1 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:relative}
+.flow .step b{display:block;font-size:15px}
+.flow .step span{display:block;color:var(--ink-2);font-size:13.5px;margin-top:4px}
+.flow .step .k{font:600 11px/1 var(--mono);color:var(--accent-ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;display:block}
+.flow .arrow{flex:0 0 28px;display:grid;place-items:center;color:var(--ink-3)}
+.flow .arrow::before{content:"→";font-size:20px}
+@media (max-width:760px){.flow{flex-direction:column}.flow .arrow{flex-basis:26px}.flow .arrow::before{content:"↓"}}
+
+/* callouts */
+.note{border:1px solid var(--soft-2);background:var(--soft);border-radius:var(--r);padding:14px 16px;margin:18px 0}
+.note.warn{border-color:color-mix(in oklab,#d97706 40%,transparent);background:color-mix(in oklab,#d97706 10%,transparent)}
+.note b:first-child{display:block;margin-bottom:2px}
+.note p{margin:4px 0 0}
+
+/* math */
+.eq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin:14px 0;overflow-x:auto}
+.eq math{font-size:1.15em}
+.eq .cap{display:block;font-size:13px;color:var(--ink-3);margin-top:8px}
+math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);margin:16px 0;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel-2)}
+tr:last-child td{border-bottom:0}
+td code,li code,p code{font:13.5px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px;word-break:break-word}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font:13px/1.55 var(--mono)}
+
+/* key-value + tags */
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:14px 0}
+dl.kv dt{font-weight:600}
+dl.kv dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:8px}}
+.tag{display:inline-block;font:600 12px/1 var(--sans);padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);margin:2px 4px 2px 0}
+.tag.a{background:var(--soft);border-color:var(--soft-2);color:var(--accent-ink)}
+
+/* numbered steps */
+ol.steps{list-style:none;padding:0;counter-reset:s;margin:16px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:2px 0 14px 44px;margin:0}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent-ink);font:700 13px/28px var(--sans);text-align:center}
+ol.steps>li::after{content:"";position:absolute;left:13.5px;top:32px;bottom:2px;width:1px;background:var(--line)}
+ol.steps>li:last-child::after{display:none}
+
+/* faq */
+details.faq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+details.faq summary{cursor:pointer;font-weight:600;list-style:none}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";float:right;color:var(--ink-3)}
+details.faq[open] summary::after{content:"–"}
+figure{margin:18px 0}
+figure svg{max-width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--ink-3);margin-top:6px}
+
+footer{border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
+footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+
+/* phone */
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:12px;padding-top:12px}
+  nav.toc{position:static;max-height:none}
+  nav.toc details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  nav.toc details summary{display:block;cursor:pointer;font-weight:600}
+  nav.toc b{display:none}
+  nav.toc details[open] summary{margin-bottom:8px}
+  .hero{padding-top:28px}
+  .brand small{display:none}
+}
+@media print{.bar,nav.toc{display:none}.wrap{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>Slate <small>Documentation</small></a>
+  <span class="sp"></span>
+  <a class="btn primary" href="../">Open Slate</a>
+</div></header>
+
+<div class="hero">
+  <span class="eyebrow">Documentation</span>
+  <h1>Slate</h1>
+  <p class="lede">A private, local-first checklist: every list on one board, a focus timer on every task, and quiet sync between devices.</p>
+  <div class="meta"><span class="chip">harsh.bet/slate</span><span class="chip">Updated December 11, 2026</span></div>
+</div>
+
+<div class="wrap">
+  <nav class="toc" aria-label="On this page"><details open><summary>Contents</summary><b>On this page</b>
+    <!-- TOC links are filled in by the script below from the section headings -->
+  </details></nav>
+  <main id="content">
+    <section id="overview">
+      <h2>Overview</h2>
+      <p class="sub">Slate is a single scrolling board of checklists. There is nothing to open or navigate into: you see every list, tick things off where they are, and move on.</p>
+      <div class="grid">
+        <div class="card"><div class="ico" aria-hidden="true">🗒</div><h4>One surface</h4><p>Lists sit side by side from 760 px wide and stack on phones. Each is a title, a colour dot and round checks.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">⚪</div><h4>Satisfying checks</h4><p>A tap plays a bubble-pop and draws a strike through the task; it then sinks to the bottom of its list.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">✋</div><h4>Hold to move</h4><p>Long-press on touch, or drag the grip with a mouse, to move a task within a list or into another.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">🍅</div><h4>Focus timer</h4><p>Each task has a 25/5 Pomodoro timer. Finished sessions show as dots on the task.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">📋</div><h4>Paste to import</h4><p>Paste a markdown outline and headings become lists, items become tasks.</p></div>
+        <div class="card"><div class="ico" aria-hidden="true">🔄</div><h4>Local first, synced</h4><p>Works offline and signed out. After one Google sign-in, the owner's devices stay aligned.</p></div>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="stat">25 / 5</div><small>focus and short-break minutes</small></div>
+        <div class="card"><div class="stat">15</div><small>minute long break after every 4th focus</small></div>
+        <div class="card"><div class="stat">6</div><small>list colours: Blue, Sage, Amber, Plum, Clay, Teal</small></div>
+        <div class="card"><div class="stat">5 s</div><small>to undo a delete or a clear</small></div>
+      </div>
+    </section>
+
+    <section id="use">
+      <h2>How to use it</h2>
+      <p class="sub">A first visit shows one empty list, the Inbox. There are no sample tasks.</p>
+      <ol class="steps">
+        <li><b>Add a task.</b> Type in a list's <b>Add a task</b> row and press Return.</li>
+        <li><b>Keep typing.</b> Inside a task, Return starts a new task right below it. Backspace in an empty task deletes it and moves to the one above.</li>
+        <li><b>Check it off.</b> Tap the circle. Tap again to bring it back.</li>
+        <li><b>Make more lists.</b> The <b>+</b> button in the top bar adds a list with its name ready to type.</li>
+        <li><b>Focus.</b> Tap a task's timer button to start a 25-minute session for that task.</li>
+        <li><b>Find things.</b> The search box filters every list by task text; lists with no matches hide.</li>
+      </ol>
+      <table class="tbl">
+        <thead><tr><th>Action</th><th>Touch</th><th>Mouse and keyboard</th></tr></thead>
+        <tbody>
+          <tr><td>New task below</td><td>Return in a task</td><td>Enter in a task</td></tr>
+          <tr><td>Delete empty task</td><td>Backspace at the start of an empty task</td><td>Same</td></tr>
+          <tr><td>Move a task</td><td>Press and hold 450 ms, then drag</td><td>Drag the grip (starts after 4 px of movement)</td></tr>
+          <tr><td>Cancel a drag</td><td>—</td><td>Escape</td></tr>
+          <tr><td>Collapse a list</td><td>Tap the list header background</td><td>Click the header background</td></tr>
+          <tr><td>List colour, clear, delete</td><td>Tap the colour dot or the list actions button</td><td>Same; actions also appear on hover and keyboard focus</td></tr>
+          <tr><td>Close a menu</td><td>Tap outside</td><td>Escape or click outside</td></tr>
+        </tbody>
+      </table>
+      <div class="note"><b>Nothing is hover-only</b><p>List and task actions fade in on hover with a mouse, stay visible on touch screens, and appear on keyboard focus. A <b>Skip to lists</b> link is the first thing keyboard users reach.</p></div>
+    </section>
+
+    <section id="lists">
+      <h2>Lists and tasks</h2>
+      <p class="sub">Slate has two things: lists (called sections in the code) and tasks. Every list owns its tasks; open tasks come first, checked tasks follow.</p>
+      <dl class="kv">
+        <dt>List name</dt><dd>Up to 200 characters. A new list starts as "New list".</dd>
+        <dt>Task text</dt><dd>Up to 400 characters. Edits save 300 ms after you stop typing, or straight away when you leave the field.</dd>
+        <dt>Inbox</dt><dd>A fixed list that can't be deleted, because the optional mail integration files into it by id.</dd>
+        <dt>Clear checked</dt><dd>Removes every checked task in that list, including ones hidden by search or by <b>Hide checked tasks</b>.</dd>
+        <dt>Delete</dt><dd>Deleting a list (with its tasks) or a single task, and <b>Clear checked</b>, all show an <b>Undo</b> toast for 5 seconds.</dd>
+        <dt>Recovered tasks</dt><dd>If another device deleted a list while this one still had a live task in it, that task appears in a <b>Recovered tasks</b> list at the end so it is never lost. Drag it into a list to keep it.</dd>
+      </dl>
+      <h3>Completion, step by step</h3>
+      <div class="flow" aria-label="Completion sequence">
+        <div class="step"><span class="k">0 ms</span><b>Tap the circle</b><span>The row is marked as completing</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">≈320 ms</span><b>Bubble and strike</b><span>The pop and strikethrough play in place</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Settle</span><b>Row reflows</b><span>It moves into the checked group, once</span></div>
+      </div>
+      <p>If the animation's end event never arrives, a 420 ms safety net settles it anyway. A quick double-tap settles once, using your latest intent. With reduced motion turned on, the change applies without the animation.</p>
+      <h3>Dragging</h3>
+      <p>On touch, moving more than 8 px before the 450 ms hold hands the gesture back to scrolling, so lists still scroll normally. While dragging, the board scrolls by itself when the pointer is within 56 px of an edge, faster the closer you get (up to 18 px a frame). You can drop before any task, at the end of a list, onto a list's header to put it first, or onto a collapsed or empty list.</p>
+      <p>Each task stores a numeric <code>order</code>. A moved task takes the midpoint between its new neighbours, so only that one task changes:</p>
+      <div class="eq">
+        <math display="block"><mrow><msub><mi>o</mi><mtext>new</mtext></msub><mo>=</mo><mfrac><mrow><msub><mi>o</mi><mtext>before</mtext></msub><mo>+</mo><msub><mi>o</mi><mtext>after</mtext></msub></mrow><mn>2</mn></mfrac><mspace width="1em"/><mtext>(or ± 1000 at either end)</mtext></mrow></math>
+        <div class="cap">When the two neighbours are less than 0.000001 apart, the whole list is re-spaced to 1000, 2000, 3000 … in its current order.</div>
+      </div>
+    </section>
+
+    <section id="focus">
+      <h2>Focus timer</h2>
+      <p class="sub">Every task has a timer button. A session is bound to that task, and the bar at the bottom of the screen shows the phase, the time left and the task.</p>
+      <div class="flow" aria-label="Pomodoro cycle">
+        <div class="step"><span class="k">Focus</span><b>25 min</b><span>Counts one session on the task when it ends</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Break</span><b>5 min</b><span>After focus 1, 2 and 3</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Long break</span><b>15 min</b><span>After every 4th focus; the count restarts</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Then</span><b>Stop</b><span>A break ends the timer; start the next focus yourself</span></div>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td>Task timer button</td><td>Starts focus on that task, or pauses / resumes it if it is the running task. Starting on another task abandons the current session without counting it.</td></tr>
+          <tr><td>Pause / Resume</td><td>Freezes and continues the countdown</td></tr>
+          <tr><td>Skip phase</td><td>Jumps to the next phase without counting anything</td></tr>
+          <tr><td>Stop</td><td>Ends the timer</td></tr>
+        </tbody>
+      </table>
+      <p>The countdown is never built from ticks. It is worked out from the clock each second, so a background tab or a sleeping phone can't make it drift:</p>
+      <div class="eq">
+        <math display="block"><mrow><msub><mi>t</mi><mtext>left</mtext></msub><mo>=</mo><mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo><mspace width="0.2em"/><mi>D</mi><mo>−</mo><mo>(</mo><msub><mi>e</mi><mtext>paused</mtext></msub><mo>+</mo><mtext>now</mtext><mo>−</mo><msub><mi>t</mi><mtext>start</mtext></msub><mo>)</mo><mo>)</mo></mrow></math>
+        <div class="cap">D is the phase length, e<sub>paused</sub> the time already run before the last pause. While paused, only e<sub>paused</sub> counts.</div>
+      </div>
+      <p>If focus ran out while Slate was closed, the session still counts when it reopens, and the break starts at the moment focus ended, not when you came back. If the break has also passed, the timer just stops. While focus runs, the browser tab title shows the countdown.</p>
+      <div class="note"><b>What syncs and what doesn't</b><p>The number of finished sessions on a task (<code>pomodoroCompleted</code>) is saved and synced. The running timer itself stays on this device only, under <code>slate-pomodoro-runtime-v1</code>.</p></div>
+    </section>
+
+    <section id="import">
+      <h2>Importing a markdown outline</h2>
+      <p class="sub">The clipboard button in the top bar opens <b>Import tasks</b>. Paste a list of headings and items; a live preview shows what will be created.</p>
+      <table class="tbl">
+        <thead><tr><th>Line</th><th>Becomes</th></tr></thead>
+        <tbody>
+          <tr><td><code>- [ ] text</code>, <code>* [ ] text</code>, <code>1. [ ] text</code></td><td>An open task</td></tr>
+          <tr><td><code>- [x] text</code></td><td>A task that is already checked</td></tr>
+          <tr><td><code>- text</code>, <code>* text</code>, <code>+ text</code>, <code>1. text</code>, <code>2) text</code></td><td>An open task</td></tr>
+          <tr><td>Any other line (with or without <code>#</code>, bold or a trailing colon)</td><td>A heading, which names a list</td></tr>
+          <tr><td>A heading with no items of its own</td><td>A group label; it is skipped and listed as skipped</td></tr>
+          <tr><td>Blank lines and <code>---</code>, <code>***</code>, <code>___</code></td><td>Ignored</td></tr>
+          <tr><td>Items before any heading</td><td>Go into a list called "Imported"</td></tr>
+        </tbody>
+      </table>
+      <p>A heading that matches an existing list (ignoring case) adds to it rather than making a duplicate, and the preview says <b>adds to existing</b>. A repeated heading in the pasted text also adds to the same list. Imported tasks go at the end of their list.</p>
+<pre><code>Errands
+- [ ] Pick up the parcel
+- [ ] Book a haircut
+Home
+- [x] Water the plants
+- Fix the shelf</code></pre>
+    </section>
+
+    <section id="settings">
+      <h2>Settings</h2>
+      <p class="sub">The gear button opens Settings (you can also link to it with <code>#settings</code>).</p>
+      <div class="grid">
+        <div class="card"><h4>Sync</h4><p>Sign in with Google, see the account and last sync time, or <b>Sign out + clear this device</b>.</p></div>
+        <div class="card"><h4>Theme</h4><p>Light, Dark or System. The sun / moon button in the top bar flips between light and dark.</p></div>
+        <div class="card"><h4>Hide checked tasks</h4><p>Hides checked tasks on every list. <b>Clear checked</b> still removes them.</p></div>
+        <div class="card"><h4>Data</h4><p>Export backup, import backup, reset. Shows how many lists and tasks you have and which store is in use.</p></div>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Tool</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Export backup</td><td>Downloads <code>slate-backup-&lt;date&gt;.json</code> with the whole record</td></tr>
+          <tr><td>Import backup</td><td>After a confirmation, replaces the record on this device, and on every signed-in device when synced</td></tr>
+          <tr><td>Reset</td><td>After a confirmation, replaces everything with a fresh empty Inbox</td></tr>
+        </tbody>
+      </table>
+      <p>Import and reset don't just overwrite: anything not in the new record is marked deleted, so the replacement reaches every synced device instead of the old items coming back.</p>
+    </section>
+
+    <section id="storage">
+      <h2>Storage on the device</h2>
+      <p class="sub">Slate saves every change in the browser first. Opening Slate saves a snapshot too, so simply visiting is enough for a device to have a copy.</p>
+      <div class="flow" aria-label="Save flow">
+        <div class="step"><span class="k">1 · Edit</span><b>State updates</b><span>Stamped with a time</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">2 · Mirror</span><b>localStorage</b><span>Written at once</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">3 · Database</span><b>IndexedDB</b><span>Written 180 ms later</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">4 · Cloud</span><b>Firestore</b><span>Only changed lists and tasks, when signed in</span></div>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Where</th><th>Key</th><th>Holds</th></tr></thead>
+        <tbody>
+          <tr><td>localStorage</td><td><code>slate-todo-state-v1</code></td><td><code>{ storageFormat: 'slate-v1', savedAt, state }</code></td></tr>
+          <tr><td>IndexedDB</td><td><code>slate-todo</code> → <code>slate-state</code> → <code>current</code></td><td>The same envelope</td></tr>
+          <tr><td>localStorage</td><td><code>slate-recovery-…</code></td><td>A copy of any stored record that could not be read</td></tr>
+          <tr><td>localStorage</td><td><code>slate-pomodoro-runtime-v1</code></td><td>The running focus timer (this device only)</td></tr>
+        </tbody>
+      </table>
+      <p>On load, the newer of the two copies wins and a damaged copy is kept under a recovery key. If both copies are missing, Slate starts with an empty Inbox. Before saving, Slate merges in anything another signed-out tab saved meanwhile, and open tabs pick up each other's changes. The theme is read from the stored record before the first paint, so there is no flash of the wrong theme.</p>
+      <p>The state holds settings (theme, hide checked), lists (id, title, colour, order, collapsed) and tasks (id, list, title, notes, done, completion time, optional due date and priority, focus-session count, order). The board shows only the task text; notes, due dates and priorities are kept and synced but not displayed.</p>
+      <div class="note warn"><b>A public read surface</b><p>The localStorage envelope is also read, read only, by the Today page on harsh.bet. Its key and shape are a contract: a test checks the envelope against a fixed sample, and a focus count of zero is left out so that sample stays byte-for-byte identical.</p></div>
+    </section>
+
+    <section id="sync">
+      <h2>Sync between devices</h2>
+      <p class="sub">Sync is for the owner only, and turns on with one Google sign-in per device.</p>
+      <div class="flow" aria-label="Sign-in flow">
+        <div class="step"><span class="k">1 · Google</span><b>Sign in</b><span>Popup; needs a connection once</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">2 · Check</span><b>Verified Google session</b><span>Other providers are refused</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">3 · Vault</span><b>Membership lookup</b><span>Must belong to the owner's private vault</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">4 · Merge</span><b>First contact</b><span>Merge, then upload only what the cloud lacks</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">5 · Live</span><b>Listeners</b><span>Changes stream both ways</span></div>
+      </div>
+      <p>In Firestore, the vault has a root document (schema version and settings) and two collections, <code>sections</code> and <code>tasks</code>, with one document per list or task. Writes go in batches of up to 450, or a single batch when everything fits within 500.</p>
+      <dl class="kv">
+        <dt>Last write wins</dt><dd>Each list, task and the settings carry an <code>updatedAt</code>. When two copies differ, the newer one wins; exact ties are broken by comparing a canonical JSON form, so every device picks the same winner.</dd>
+        <dt>Tombstones</dt><dd>A delete is saved as <code>deleted: true</code> rather than removing the document, so it spreads to other devices instead of the item coming back.</dd>
+        <dt>Clock skew</dt><dd>A new edit is always stamped after the latest time this device has seen, so a device whose clock runs fast can't lock in its copy forever.</dd>
+        <dt>Offline</dt><dd>Changes save locally and are sent when the device reconnects.</dd>
+      </dl>
+      <div class="eq">
+        <math display="block"><mrow><msub><mi>t</mi><mtext>edit</mtext></msub><mo>=</mo><mi>max</mi><mo>(</mo><msub><mtext>now</mtext><mtext>device</mtext></msub><mo>,</mo><mspace width="0.2em"/><msub><mi>t</mi><mtext>latest seen</mtext></msub><mo>+</mo><mn>1</mn><mtext> ms</mtext><mo>)</mo></mrow></math>
+        <div class="cap">The logical clock used for every local change.</div>
+      </div>
+      <p>Signing out needs a connection and no other open Slate tabs. Slate waits (up to 20 seconds) for pending writes to reach the cloud, signs out, then clears its local copy, recovery copies and cloud cache from this device. The status in Settings reads <span class="tag a">Synced</span> <span class="tag">Syncing</span> <span class="tag">Offline</span> <span class="tag">Sign in</span> or <span class="tag">Action needed</span>.</p>
+    </section>
+
+    <section id="gmail">
+      <h2>Optional mail integration</h2>
+      <p class="sub">The repository includes a small Google Apps Script, kept separate from the web app, that turns new mail from one chosen sender into Inbox tasks.</p>
+      <ul>
+        <li>It runs on a timer in the owner's own Google account, searches recent mail from that sender (last 14 days), and writes each new message as a task through the Firestore REST API.</li>
+        <li>Each task's id is <code>gmail-</code> plus the message id, written create-only, so a message never makes two tasks and a checked or deleted task never comes back.</li>
+        <li>The title is the subject; the notes hold a 400-character preview and a link back to the message. It can optionally set the due date to today.</li>
+        <li>Slate picks the task up through its normal sync listeners. Because the board shows only titles, the notes and due date are stored but not displayed.</li>
+      </ul>
+      <p>Setup steps are in <code>integrations/gmail-inbox-sync/README.md</code>. The script is not deployed by the website workflow.</p>
+    </section>
+
+    <section id="privacy">
+      <h2>Data and privacy</h2>
+      <div class="grid">
+        <div class="card"><h4>Works signed out</h4><p>Without signing in, nothing leaves the browser.</p></div>
+        <div class="card"><h4>Owner-only cloud</h4><p>Security rules let only the owner's verified Google accounts read or write the vault. Everyone else is denied.</p></div>
+        <div class="card"><h4>No tracking</h4><p>The app loads no analytics or advertising code.</p></div>
+        <div class="card"><h4>Portable</h4><p>The whole record exports to one JSON file you can import again.</p></div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>Under the hood</h2>
+      <p class="sub">React 18, Vite and TypeScript, with only Firebase and lucide-react icons at runtime. The tricky interactions are small pure modules with their own tests.</p>
+      <table class="tbl">
+        <thead><tr><th>File</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/App.tsx</code>, <code>views/Board.tsx</code></td><td>Top bar, board, lists, task rows, timer bar, undo toast</td></tr>
+          <tr><td><code>views/SettingsModal.tsx</code>, <code>views/ImportModal.tsx</code></td><td>Settings and markdown import</td></tr>
+          <tr><td><code>src/store.ts</code></td><td>State, local persistence, recovery, edits, import, reset</td></tr>
+          <tr><td><code>src/sync-core.ts</code>, <code>useSlateSync.ts</code></td><td>Merge rules and Firestore wiring</td></tr>
+          <tr><td><code>src/press-gesture.ts</code>, <code>useTaskDrag.ts</code>, <code>drop-target.ts</code></td><td>Tap vs hold vs drag, drop targets, auto-scroll</td></tr>
+          <tr><td><code>src/order.ts</code>, <code>move-task.ts</code></td><td>Ordering and moves</td></tr>
+          <tr><td><code>src/completion.ts</code>, <code>useCompletion.ts</code></td><td>The completion animation sequence</td></tr>
+          <tr><td><code>src/pomodoro.ts</code>, <code>usePomodoro.ts</code></td><td>Clock-based focus timer</td></tr>
+          <tr><td><code>src/import-markdown.ts</code>, <code>quickadd.ts</code></td><td>Paste import; a quick-add parser kept for tests and integrations (not shown in the app)</td></tr>
+          <tr><td><code>src/viewport-lock.ts</code></td><td>Tracks the visible phone viewport so the layout follows the address bar and on-screen keyboard</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="develop">
+      <h2>Develop and deploy</h2>
+<pre><code>npm ci
+npm test            # unit tests (vitest)
+npm run test:rules  # Firestore rules, needs the Firebase emulator
+npm run typecheck
+npm run build       # tsc + vite build with base /slate/
+npm run dev         # local dev server</code></pre>
+      <div class="flow" aria-label="Deploy pipeline">
+        <div class="step"><span class="k">Push</span><b>main</b><span>Or a manual run</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Check</span><b>Tests, rules, types</b><span>Unit tests, emulator rules tests, typecheck</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Build</span><b>Vite</b><span>Artifact checks on paths and files</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Ship</span><b>GitHub Pages</b><span>Served at harsh.bet/slate/</span></div>
+      </div>
+      <p>The workflow deploys only the website. <code>firestore.rules</code> holds the complete rule set shared by the owner's private apps and is deployed separately; it is kept identical across those repositories.</p>
+    </section>
+
+    <section id="limits">
+      <h2>Limits and FAQ</h2>
+      <details class="faq"><summary>Can I reorder lists?</summary><p>Lists appear in the order they were created. Tasks can be dragged anywhere, but there is no control for moving a list.</p></details>
+      <details class="faq"><summary>Where are due dates and priorities?</summary><p>Tasks can carry them (the mail integration sets a due date), and they are saved and synced, but the board does not show or edit them.</p></details>
+      <details class="faq"><summary>Why can't I delete the Inbox?</summary><p>It is a fixed list, because the mail integration files tasks into it by id.</p></details>
+      <details class="faq"><summary>Does the timer keep running if I close the tab?</summary><p>Its state is saved with start times, so when you reopen Slate it catches up: a finished focus counts, and a break that has also ended stops the timer. It does not notify you while closed.</p></details>
+      <details class="faq"><summary>Can someone else sync?</summary><p>No. Only the owner's accounts can sync. Anyone can still use Slate in their own browser without signing in.</p></details>
+      <details class="faq"><summary>What if I clear browser data?</summary><p>The local copy is gone. Sign in again to get the synced copy back, or import a JSON backup.</p></details>
+      <details class="faq"><summary>Is there an offline app shell?</summary><p>Slate has a web app manifest so it can be added to a home screen, but it does not register a service worker, so the first load of a session needs a connection.</p></details>
+    </section>
+  </main>
+</div>
+
+<footer><div class="in">
+  <span>Slate · harsh.bet</span>
+  <a href="../">Back to Slate</a>
+  <a href="https://github.com/Harsh4873/slate">Source on GitHub</a>
+</div></footer>
+
+<script>
+(function(){
+  var nav=document.querySelector('nav.toc details'),secs=[].slice.call(document.querySelectorAll('main section[id]'));
+  secs.forEach(function(s,i){
+    var h=s.querySelector('h2');if(!h)return;
+    if(!h.querySelector('.n')){var n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');h.prepend(n)}
+    var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent.replace(/^\d+/,'').trim();nav.appendChild(a);
+  });
+  if(matchMedia('(max-width:900px)').matches)nav.open=false;
+  nav.addEventListener('click',function(e){if(e.target.tagName==='A'&&matchMedia('(max-width:900px)').matches)nav.open=false});
+  var links=[].slice.call(nav.querySelectorAll('a'));
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
+    secs.forEach(function(s){io.observe(s)});
+  }
+})();
+</script>
+</body>
+</html>
