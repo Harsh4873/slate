@@ -86,4 +86,30 @@ describe('parseImportPack', () => {
     expect(cleaned?.lists[0].kind).toBeUndefined();
     expect(cleaned?.lists[0].tasks[0]).toEqual({ title: 'Item', done: false });
   });
+
+  it('parses tagged markdown routines with dayparts and timebox lists with inline times', () => {
+    const md = [
+      '# Recovery routine (routine)',
+      '## Morning',
+      '- [ ] Drink water',
+      '## Afternoon',
+      '- [ ] 45-minute focus session',
+      '## Evening',
+      '- [ ] No screens before sleep',
+      '',
+      '# Schedule (timebox)',
+      '- [ ] 7:00am-7:10am Morning prep',
+      '- [ ] 9:00am-11:30am Deep block',
+    ].join('\n');
+    const result = parseAnyImport(md);
+    expect(result.format).toBe('markdown');
+    expect(result.lists).toHaveLength(2);
+    expect(result.lists[0].title).toBe('Recovery routine');
+    expect(result.lists[0].kind).toBe('routine');
+    expect(result.lists[0].tasks.map((task) => task.daypart)).toEqual(['morning', 'afternoon', 'evening']);
+    expect(result.lists[1].title).toBe('Schedule');
+    expect(result.lists[1].kind).toBe('timeline');
+    expect(result.lists[1].tasks[0]).toMatchObject({ title: 'Morning prep', startMin: 420, durationMin: 10 });
+    expect(result.lists[1].tasks[1]).toMatchObject({ title: 'Deep block', startMin: 540, durationMin: 150 });
+  });
 });

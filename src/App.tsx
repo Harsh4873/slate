@@ -296,6 +296,13 @@ export default function App() {
     pushUndo(`Scheduled “${task.title || 'task'}”`, () => store.updateTask(task.id, { startMin: undefined, durationMin: undefined }));
   }, [store.updateTask, pushUndo]);
 
+  const handleResetAll = useCallback(() => {
+    const scope = sync.user ? 'across every signed-in device' : 'on this device';
+    if (!window.confirm(`Clear all lists and tasks ${scope} and reset Slate to an empty Inbox?`)) return;
+    store.resetState();
+    showToast('Slate reset to an empty Inbox');
+  }, [sync.user, store.resetState, showToast]);
+
   const createTypedSection = useCallback((kind?: 'routine' | 'timeline') => {
     setNewMenuOpen(false);
     const id = store.addSection('', kind);
@@ -492,6 +499,7 @@ export default function App() {
               onOpenImport={() => setImportOpen(true)}
               onCreateRoutine={() => createTypedSection('routine')}
               onOpenBoard={() => setView('board')}
+              onResetAll={handleResetAll}
             />
           </div>
         )}
@@ -643,6 +651,16 @@ export default function App() {
               showToast('Everything in that pack is already in Slate');
             }
             return count;
+          }}
+          onReplaceAll={(lists) => {
+            const count = store.replaceWithLists(lists);
+            showToast(`Replaced Slate with ${count} item${count === 1 ? '' : 's'}`);
+            setView('today');
+            return count;
+          }}
+          onResetAll={() => {
+            store.resetState();
+            showToast('Slate reset to an empty Inbox');
           }}
         />
       )}

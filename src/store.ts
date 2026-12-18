@@ -70,6 +70,7 @@ export interface SlateStore {
   addTask: (sectionId: string, title: string, extras?: TaskExtras) => string | undefined;
   addTaskToNewSection: (sectionTitle: string, title: string, extras?: TaskExtras) => void;
   importLists: (lists: ImportedList[], options?: { skipDuplicates?: boolean }) => number;
+  replaceWithLists: (lists: ImportedList[]) => number;
   updateTask: (
     taskId: string,
     patch: Partial<Pick<Task, 'title' | 'notes' | 'due' | 'priority' | 'sectionId' | 'daypart' | 'startMin' | 'durationMin' | 'color' | 'points'>>,
@@ -1042,6 +1043,81 @@ export function useSlateStore(): SlateStore {
     }, (next) => [{ type: 'replace' as const, state: next }]);
   }, [commit]);
 
+  const replaceWithLists = useCallback((incoming: ImportedList[]) => {
+    let created = 0;
+    commit((previous) => {
+      const usable = incoming
+        .map((list) => ({
+          title: list.title.trim(),
+          color: list.color,
+          kind: list.kind,
+          tasks: list.tasks.filter((task) => task.title.trim()),
+        }))
+        .filter((list) => list.title && list.tasks.length);
+      if (!usable.length) return previous;
+
+      const now = timestampAfterState(previous);
+      const base = createInitialState(now);
+      const sections: Section[] = [...base.sections];
+      const tasks: Task[] = [];
+      let sectionOrder = sections[0]?.order ?? 0;
+
+      for (const list of usable) {
+        sectionOrder += ORDER_GAP;
+        const section: Section = {
+          id: makeId('section'),
+          title: list.title.slice(0, 200),
+          color: list.color && isHexColor(list.color) ? list.color : DEFAULT_COLOR,
+          order: sectionOrder,
+          collapsed: false,
+          ...(list.kind && isSectionKind(list.kind) ? { kind: list.kind } : {}),
+          createdAt: now,
+          updatedAt: now,
+        };
+        sections.push(section);
+
+        let taskOrder = 0;
+        for (const item of list.tasks) {
+          taskOrder += ORDER_GAP;
+          const points = parsePoints(item.points);
+          tasks.push({
+            id: makeId('task'),
+            sectionId: section.id,
+            title: item.title.trim().slice(0, 400),
+            notes: item.notes ?? '',
+            done: item.done,
+            ...(item.done ? { completedAt: now } : {}),
+            ...(item.priority && isPriority(item.priority) ? { priority: item.priority } : {}),
+            ...(item.daypart && isDaypart(item.daypart) ? { daypart: item.daypart } : {}),
+            ...(item.startMin !== undefined && isValidStartMin(item.startMin) ? { startMin: item.startMin } : {}),
+            ...(item.durationMin !== undefined && isValidDurationMin(item.durationMin) ? { durationMin: item.durationMin } : {}),
+            ...(item.color && isHexColor(item.color) ? { color: item.color } : {}),
+            ...(points !== undefined ? { points } : {}),
+            order: taskOrder,
+            createdAt: now,
+            updatedAt: now,
+          });
+          created += 1;
+        }
+      }
+
+      const keepSectionIds = new Set(sections.map((section) => section.id));
+      const tombstoneSections = previous.sections
+        .filter((section) => !keepSectionIds.has(section.id))
+        .map((section) => ({ ...section, deleted: true as const, updatedAt: now }));
+      const tombstoneTasks = previous.tasks
+        .map((task) => ({ ...task, deleted: true as const, updatedAt: now }));
+
+      return {
+        version: 1 as const,
+        settings: { ...previous.settings },
+        sections: [...sections, ...tombstoneSections],
+        tasks: [...tasks, ...tombstoneTasks],
+      };
+    }, (next) => [{ type: 'replace' as const, state: next }]);
+    return created;
+  }, [commit]);
+
   const resetState = useCallback(() => {
     replaceState(createInitialState());
   }, [replaceState]);
@@ -1093,6 +1169,7 @@ export function useSlateStore(): SlateStore {
     addTask,
     addTaskToNewSection,
     importLists,
+    replaceWithLists,
     updateTask,
     toggleTask,
     setTasksDone,
@@ -1123,6 +1200,7 @@ export function useSlateStore(): SlateStore {
     addTask,
     addTaskToNewSection,
     importLists,
+    replaceWithLists,
     updateTask,
     toggleTask,
     setTasksDone,

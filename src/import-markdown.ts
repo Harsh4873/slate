@@ -70,6 +70,20 @@ function cleanHeading(line: string): string {
     .slice(0, MAX_LIST_TITLE);
 }
 
+const HEADING_KIND_TAG = /\s*[\[(](routine|timebox|timeline)[\])]\s*$/i;
+const DAYPART_HEADING = /^(morning|afternoon|evening)$/i;
+
+function parseHeadingTag(rawHeading: string): { title: string; kind?: SectionKind } {
+  const match = rawHeading.match(HEADING_KIND_TAG);
+  if (!match) return { title: rawHeading };
+  const tag = match[1].toLowerCase();
+  const kind: SectionKind = tag === 'routine' ? 'routine' : 'timeline';
+  return {
+    title: rawHeading.slice(0, match.index).trim().slice(0, MAX_LIST_TITLE),
+    kind,
+  };
+}
+
 export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): ImportPreview {
   const lines = text.split(/\r?\n/);
   const lists: ImportedList[] = [];
@@ -77,16 +91,25 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
   const byTitle = new Map<string, ImportedList>();
 
   let current: ImportedList | null = null;
+  let activeDaypart: Daypart | undefined;
   // A heading is held here until an item actually arrives under it, so a
   // heading that only groups other headings never becomes a list.
-  let pending: string | null = null;
+  let pending: { title: string; kind?: SectionKind } | null = null;
 
-  function openList(title: string): ImportedList {
+  function openList(title: string, kind?: SectionKind): ImportedList {
     // A repeated heading appends to the list it already opened rather than
     // creating a second list with the same name.
     const existing = byTitle.get(title.toLowerCase());
-    if (existing) return existing;
-    const list: ImportedList = { title, tasks: [] };
+    if (existing) {
+      if (kind && !existing.kind) existing.kind = kind;
+      return existing;
+    }
+    const list: ImportedList = {
+      title,
+      ...(kind ? { kind } : {}),
+      ...(kind === 'routine' ? { color: '#5c8a6a' } : kind === 'timeline' ? { color: '#4e5d94' } : {}),
+      tasks: [],
+    };
     lists.push(list);
     byTitle.set(title.toLowerCase(), list);
     return list;
@@ -99,7 +122,7 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
     const trimmed = extracted.title.slice(0, MAX_TASK_TITLE);
     if (!trimmed) return;
     if (pending !== null) {
-      current = openList(pending);
+      current = openList(pending.title, pending.kind);
       pending = null;
     }
     if (current === null) {
@@ -109,6 +132,7 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
     const task: ImportedTask = {
       title: trimmed,
       done,
+      ...(current.kind === 'routine' && activeDaypart ? { daypart: activeDaypart } : {}),
       ...(extracted.startMin !== undefined ? { startMin: extracted.startMin } : {}),
       ...(extracted.durationMin !== undefined ? { durationMin: extracted.durationMin } : {}),
     };
@@ -131,17 +155,33 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
     }
 
     // Anything else is a heading.
-    const heading = cleanHeading(raw);
-    if (!heading) continue;
-    if (pending !== null && pending.toLowerCase() !== heading.toLowerCase()) {
-      // The previous heading never got an item: a group label.
-      droppedHeadings.push(pending);
+    const cleaned = cleanHeading(raw);
+    if (!cleaned) continue;
+
+    // Inside a tagged `(routine)` section, Morning/Afternoon/Evening headings
+    // switch the daypart instead of splitting into separate lists.
+    const insideRoutine = current?.kind === 'routine' || pending?.kind === 'routine';
+    if (insideRoutine && DAYPART_HEADING.test(cleaned)) {
+      if (pending !== null) {
+        current = openList(pending.title, pending.kind);
+        pending = null;
+      }
+      activeDaypart = cleaned.toLowerCase() as Daypart;
+      continue;
     }
-    pending = heading;
+
+    const parsed = parseHeadingTag(cleaned);
+    if (!parsed.title) continue;
+    if (pending !== null && pending.title.toLowerCase() !== parsed.title.toLowerCase()) {
+      // The previous heading never got an item: a group label.
+      droppedHeadings.push(pending.title);
+    }
+    pending = parsed;
     current = null;
+    activeDaypart = undefined;
   }
 
-  if (pending !== null) droppedHeadings.push(pending);
+  if (pending !== null) droppedHeadings.push(pending.title);
 
   return {
     lists,
