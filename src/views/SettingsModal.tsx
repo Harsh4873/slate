@@ -217,8 +217,8 @@ export function SettingsModal({ state, storageMode, updateSettings, replaceState
                 if (file) void importBackup(file);
               }}
             />
-            <button type="button" className="button button-danger" onClick={startReset}>
-              <RotateCcw aria-hidden="true" /> Reset
+            <button type="button" className="button button-danger-soft" onClick={startReset}>
+              <RotateCcw aria-hidden="true" /> Reset all lists & tasks
             </button>
           </div>
           {importError && <p className="data-error" role="alert">{importError}</p>}

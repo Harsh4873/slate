@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Plus,
+  RotateCcw,
   Settings2,
   ShieldCheck,
   SkipForward,
@@ -442,10 +443,20 @@ export default function App() {
           <button
             type="button"
             className="icon-button"
-            aria-label="Import schedule or tasks"
+            aria-label="Paste schedule or tasks"
+            title="Paste schedule or tasks"
             onClick={() => setImportOpen(true)}
           >
             <ClipboardPaste aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-button icon-button-quiet icon-button-danger"
+            aria-label="Reset all lists and tasks"
+            title="Reset all lists and tasks"
+            onClick={handleResetAll}
+          >
+            <RotateCcw aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -499,7 +510,6 @@ export default function App() {
               onOpenImport={() => setImportOpen(true)}
               onCreateRoutine={() => createTypedSection('routine')}
               onOpenBoard={() => setView('board')}
-              onResetAll={handleResetAll}
             />
           </div>
         )}

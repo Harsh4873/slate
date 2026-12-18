@@ -7,7 +7,6 @@ import {
   ListChecks,
   Play,
   Plus,
-  RotateCcw,
   Shield,
   Sparkles,
   Trophy,
@@ -77,7 +76,6 @@ export function TodayView({
   onOpenImport,
   onCreateRoutine,
   onOpenBoard,
-  onResetAll,
 }: {
   sections: Section[];
   tasks: Task[];
@@ -99,7 +97,6 @@ export function TodayView({
   onOpenImport: () => void;
   onCreateRoutine: () => void;
   onOpenBoard: () => void;
-  onResetAll: () => void;
 }) {
   const liveSections = useMemo(
     () => sortByOrder(sections.filter((section) => !section.deleted)),
@@ -252,14 +249,6 @@ export function TodayView({
             Set a reward & stake for finishing {momentum.dailyTargetPct}% today →
           </button>
         )}
-        <div className="hud-footer-actions">
-          <button type="button" className="hud-utility-btn" onClick={onOpenImport}>
-            <ClipboardPaste aria-hidden="true" /> Upload .json / .md
-          </button>
-          <button type="button" className="hud-utility-btn is-danger" onClick={onResetAll}>
-            <RotateCcw aria-hidden="true" /> Reset all
-          </button>
-        </div>
       </section>
 
       {/* ── Right Now / Next Spotlight Card ─────────────────── */}
