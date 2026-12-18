@@ -2,6 +2,10 @@ export type ThemePreference = 'dark' | 'light' | 'system';
 
 export type TaskPriority = 'high' | 'medium' | 'low';
 
+export type SectionKind = 'routine' | 'timeline';
+
+export type Daypart = 'morning' | 'afternoon' | 'evening';
+
 export interface SlateSettings {
   theme: ThemePreference;
   hideCompleted: boolean;
@@ -14,6 +18,7 @@ export interface Section {
   color: string;
   order: number;
   collapsed: boolean;
+  kind?: SectionKind;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
@@ -31,6 +36,13 @@ export interface Task {
   // Count of completed focus sessions. Durable, syncable data — distinct from
   // the device-local running timer, which never enters the synced app state.
   pomodoroCompleted?: number;
+  // Optional timebox & routine metadata — omitted when unset so existing
+  // envelopes stay byte-identical for read-only consumers.
+  daypart?: Daypart;
+  startMin?: number;
+  durationMin?: number;
+  color?: string;
+  points?: number;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -46,21 +58,41 @@ export interface SlateState {
 
 export const SLATE_COLORS = [
   '#3a6ea5',
+  '#4e5d94',
   '#5c8a6a',
   '#c08a4a',
   '#8a6b9a',
   '#9a6b5c',
   '#5a8a8a',
+  '#6e737b',
 ] as const;
 
 export const SLATE_COLOR_NAMES: Record<string, string> = {
   '#3a6ea5': 'Blue',
+  '#4e5d94': 'Indigo',
   '#5c8a6a': 'Sage',
   '#c08a4a': 'Amber',
   '#8a6b9a': 'Plum',
   '#9a6b5c': 'Clay',
   '#5a8a8a': 'Teal',
+  '#6e737b': 'Slate',
 };
+
+export const DAYPART_ORDER: Daypart[] = ['morning', 'afternoon', 'evening'];
+
+export const DAYPART_LABELS: Record<Daypart, string> = {
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+};
+
+export function isSectionKind(value: unknown): value is SectionKind {
+  return value === 'routine' || value === 'timeline';
+}
+
+export function isDaypart(value: unknown): value is Daypart {
+  return value === 'morning' || value === 'afternoon' || value === 'evening';
+}
 
 export const DEFAULT_COLOR = SLATE_COLORS[0];
 

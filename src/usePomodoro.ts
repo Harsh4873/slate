@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RUNTIME_STORAGE_KEY,
+  extendRuntime,
   formatRemaining,
   nextPhase,
   parseRuntime,
@@ -140,23 +141,38 @@ export function usePomodoro(countPomodoro: (taskId: string) => void) {
   }, []);
 
   const start = useCallback(
-    (taskId: string) => {
+    (taskId: string, customMinutes?: number) => {
       // Switching tasks abandons the current session without counting it.
       const now = Date.now();
-      applyRuntime(startRuntime(taskId, now, 'focus', focusStreakRef.current), now);
+      const customMs = typeof customMinutes === 'number' && Number.isFinite(customMinutes) && customMinutes >= 1
+        ? customMinutes * 60_000
+        : undefined;
+      applyRuntime(startRuntime(taskId, now, 'focus', focusStreakRef.current, customMs), now);
     },
     [applyRuntime],
   );
 
   const toggle = useCallback(
-    (taskId: string) => {
+    (taskId: string, customMinutes?: number) => {
       const now = Date.now();
       const current = runtimeRef.current;
       if (current !== null && current.taskId === taskId) {
         applyRuntime(current.paused ? resumeRuntime(current, now) : pauseRuntime(current, now), now);
         return;
       }
-      applyRuntime(startRuntime(taskId, now, 'focus', focusStreakRef.current), now);
+      const customMs = typeof customMinutes === 'number' && Number.isFinite(customMinutes) && customMinutes >= 1
+        ? customMinutes * 60_000
+        : undefined;
+      applyRuntime(startRuntime(taskId, now, 'focus', focusStreakRef.current, customMs), now);
+    },
+    [applyRuntime],
+  );
+
+  const extend = useCallback(
+    (minutes = 5) => {
+      const current = runtimeRef.current;
+      if (current === null) return;
+      applyRuntime(extendRuntime(current, minutes * 60_000), Date.now());
     },
     [applyRuntime],
   );
@@ -181,5 +197,5 @@ export function usePomodoro(countPomodoro: (taskId: string) => void) {
     [runtime],
   );
 
-  return { runtime, remaining, start, toggle, stop, skip, isRunning };
+  return { runtime, remaining, start, toggle, extend, stop, skip, isRunning };
 }

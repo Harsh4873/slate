@@ -8,8 +8,20 @@
 // list. That is what keeps CLASSES from becoming clutter while CSCE 671 and
 // CSCE 627 each become a list.
 
+import {
+  isDaypart,
+  isPriority,
+  isSectionKind,
+  type Daypart,
+  type SectionKind,
+  type TaskPriority,
+} from './model';
+import { extractInlineTime, isValidDurationMin, isValidStartMin } from './timebox';
+
 const MAX_LIST_TITLE = 200; // matches the list title input's maxLength
 const MAX_TASK_TITLE = 400; // matches the task text input's maxLength
+const MAX_NOTES = 2000;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /** `- [ ] text`, `* [x] text`, `1. [ ] text` */
 const CHECKBOX = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/;
@@ -23,10 +35,19 @@ const HORIZONTAL_RULE = /^\s*([-*_])\s*(?:\1\s*){2,}$/;
 export interface ImportedTask {
   title: string;
   done: boolean;
+  notes?: string;
+  priority?: TaskPriority;
+  daypart?: Daypart;
+  startMin?: number;
+  durationMin?: number;
+  color?: string;
+  points?: number;
 }
 
 export interface ImportedList {
   title: string;
+  color?: string;
+  kind?: SectionKind;
   tasks: ImportedTask[];
 }
 
@@ -35,6 +56,7 @@ export interface ImportPreview {
   taskCount: number;
   /** Headings that carried no items of their own, so were read as group labels. */
   droppedHeadings: string[];
+  format?: 'markdown' | 'json';
 }
 
 function cleanHeading(line: string): string {
@@ -70,8 +92,11 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
     return list;
   }
 
-  function addTask(title: string, done: boolean): void {
-    const trimmed = title.trim().slice(0, MAX_TASK_TITLE);
+  function addTask(rawTitle: string, done: boolean): void {
+    const trimmedRaw = rawTitle.trim();
+    if (!trimmedRaw) return;
+    const extracted = extractInlineTime(trimmedRaw);
+    const trimmed = extracted.title.slice(0, MAX_TASK_TITLE);
     if (!trimmed) return;
     if (pending !== null) {
       current = openList(pending);
@@ -81,7 +106,13 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
       // Items before any heading still need somewhere to land.
       current = openList(fallbackTitle);
     }
-    current.tasks.push({ title: trimmed, done });
+    const task: ImportedTask = {
+      title: trimmed,
+      done,
+      ...(extracted.startMin !== undefined ? { startMin: extracted.startMin } : {}),
+      ...(extracted.durationMin !== undefined ? { durationMin: extracted.durationMin } : {}),
+    };
+    current.tasks.push(task);
   }
 
   for (const raw of lines) {
@@ -117,4 +148,105 @@ export function parseMarkdownImport(text: string, fallbackTitle = 'Imported'): I
     taskCount: lists.reduce((total, list) => total + list.tasks.length, 0),
     droppedHeadings,
   };
+}
+
+function parseJsonTask(value: unknown): ImportedTask | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.title !== 'string' || !raw.title.trim()) return null;
+  const task: ImportedTask = {
+    title: raw.title.trim().slice(0, MAX_TASK_TITLE),
+    done: raw.done === true,
+  };
+  if (typeof raw.notes === 'string' && raw.notes.trim()) task.notes = raw.notes.slice(0, MAX_NOTES);
+  if (isPriority(raw.priority)) task.priority = raw.priority;
+  if (isDaypart(raw.daypart)) task.daypart = raw.daypart;
+  if (isValidStartMin(raw.startMin)) task.startMin = raw.startMin;
+  if (isValidDurationMin(raw.durationMin)) task.durationMin = raw.durationMin;
+  if (typeof raw.color === 'string' && HEX_COLOR.test(raw.color)) task.color = raw.color;
+  if (typeof raw.points === 'number' && Number.isInteger(raw.points) && raw.points >= 1 && raw.points <= 500) {
+    task.points = raw.points;
+  }
+  return task;
+}
+
+/**
+ * Parses a JSON pack for non-destructive merging into Slate. Accepts:
+ *   - `{ lists: [{ title, color?, kind?, tasks: [...] }] }`
+ *   - `{ sections: [...], tasks: [...] }` (or a full Slate backup envelope)
+ */
+export function parseImportPack(text: string): ImportPreview | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const lists: ImportedList[] = [];
+  const root = parsed as Record<string, unknown>;
+  const source = root.state && typeof root.state === 'object'
+    ? (root.state as Record<string, unknown>)
+    : root;
+
+  if (Array.isArray(source.lists)) {
+    for (const entry of source.lists) {
+      if (!entry || typeof entry !== 'object') continue;
+      const rawList = entry as Record<string, unknown>;
+      if (typeof rawList.title !== 'string' || !rawList.title.trim() || !Array.isArray(rawList.tasks)) continue;
+      const tasks = rawList.tasks.map(parseJsonTask).filter((item): item is ImportedTask => item !== null);
+      if (!tasks.length) continue;
+      lists.push({
+        title: rawList.title.trim().slice(0, MAX_LIST_TITLE),
+        ...(typeof rawList.color === 'string' && HEX_COLOR.test(rawList.color) ? { color: rawList.color } : {}),
+        ...(isSectionKind(rawList.kind) ? { kind: rawList.kind } : {}),
+        tasks,
+      });
+    }
+  } else if (Array.isArray(source.sections) && Array.isArray(source.tasks)) {
+    const byId = new Map<string, ImportedList>();
+    for (const entry of source.sections) {
+      if (!entry || typeof entry !== 'object') continue;
+      const rawSec = entry as Record<string, unknown>;
+      if (rawSec.deleted === true) continue;
+      if (typeof rawSec.id !== 'string' || typeof rawSec.title !== 'string' || !rawSec.title.trim()) continue;
+      const list: ImportedList = {
+        title: rawSec.title.trim().slice(0, MAX_LIST_TITLE),
+        ...(typeof rawSec.color === 'string' && HEX_COLOR.test(rawSec.color) ? { color: rawSec.color } : {}),
+        ...(isSectionKind(rawSec.kind) ? { kind: rawSec.kind } : {}),
+        tasks: [],
+      };
+      byId.set(rawSec.id, list);
+      lists.push(list);
+    }
+    for (const entry of source.tasks) {
+      if (!entry || typeof entry !== 'object') continue;
+      const rawTask = entry as Record<string, unknown>;
+      if (rawTask.deleted === true) continue;
+      if (typeof rawTask.sectionId !== 'string') continue;
+      const target = byId.get(rawTask.sectionId);
+      if (!target) continue;
+      const task = parseJsonTask(rawTask);
+      if (task) target.tasks.push(task);
+    }
+  }
+
+  const nonEmpty = lists.filter((list) => list.tasks.length > 0);
+  if (!nonEmpty.length) return null;
+  return {
+    lists: nonEmpty,
+    taskCount: nonEmpty.reduce((total, list) => total + list.tasks.length, 0),
+    droppedHeadings: [],
+    format: 'json',
+  };
+}
+
+/** Auto-detects JSON schedule packs vs plain markdown outlines. */
+export function parseAnyImport(text: string, fallbackTitle = 'Imported'): ImportPreview {
+  const pack = parseImportPack(text);
+  if (pack) return pack;
+  return { ...parseMarkdownImport(text, fallbackTitle), format: 'markdown' };
 }

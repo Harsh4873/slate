@@ -32,15 +32,27 @@ export function startRuntime(
   now: number,
   phase: PomodoroPhase = 'focus',
   focusStreak = 0,
+  customDurationMs?: number,
 ): PomodoroRuntime {
+  const durationMs = typeof customDurationMs === 'number' && Number.isFinite(customDurationMs) && customDurationMs >= 60_000
+    ? Math.round(customDurationMs)
+    : phaseDuration(phase);
   return {
     taskId,
     phase,
     startedAt: now,
-    durationMs: phaseDuration(phase),
+    durationMs,
     elapsedBeforePauseMs: 0,
     paused: false,
     focusStreak,
+  };
+}
+
+export function extendRuntime(runtime: PomodoroRuntime, addMs: number): PomodoroRuntime {
+  if (!Number.isFinite(addMs) || addMs <= 0) return runtime;
+  return {
+    ...runtime,
+    durationMs: runtime.durationMs + Math.round(addMs),
   };
 }
 

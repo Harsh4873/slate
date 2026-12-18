@@ -1,13 +1,13 @@
 import {
+  CalendarClock,
   Check,
+  Edit3,
   Ellipsis,
   GripVertical,
-  Pause,
-  Play,
+  ListChecks,
   Plus,
-  SkipForward,
+  RotateCcw,
   Timer,
-  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -18,10 +18,18 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { SLATE_COLORS, SLATE_COLOR_NAMES, STARTER_INBOX_ID, type Section, type Task } from '../model';
+import {
+  DAYPART_LABELS,
+  SLATE_COLORS,
+  SLATE_COLOR_NAMES,
+  STARTER_INBOX_ID,
+  type Section,
+  type SectionKind,
+  type Task,
+} from '../model';
 import { sortByOrder } from '../order';
-import { formatRemaining } from '../pomodoro';
 import type { SlateStore } from '../store';
+import { formatDuration, formatTimeMin, inferSuggestedMinutes } from '../timebox';
 import { useCompletion } from '../useCompletion';
 import { useTaskDrag } from '../useTaskDrag';
 import type { usePomodoro } from '../usePomodoro';
@@ -30,12 +38,6 @@ const TITLE_COMMIT_DELAY_MS = 300;
 
 type Pomodoro = ReturnType<typeof usePomodoro>;
 
-const PHASE_LABELS = {
-  focus: 'Focus',
-  'short-break': 'Short break',
-  'long-break': 'Long break',
-} as const;
-
 export function Board({
   sections,
   tasks,
@@ -43,16 +45,21 @@ export function Board({
   pomodoro,
   renameSection,
   setSectionColor,
+  setSectionKind,
   toggleSectionCollapsed,
   deleteSection,
   restoreSection,
   clearCompleted,
+  resetChecklist,
   addTask,
   updateTask,
   toggleTask,
   moveTask,
   deleteTask,
   restoreTasks,
+  onEditTask,
+  onTaskToggled,
+  pushUndo,
 }: {
   sections: Section[];
   tasks: Task[];
@@ -60,21 +67,25 @@ export function Board({
   pomodoro: Pomodoro;
   renameSection: SlateStore['renameSection'];
   setSectionColor: SlateStore['setSectionColor'];
+  setSectionKind: SlateStore['setSectionKind'];
   toggleSectionCollapsed: SlateStore['toggleSectionCollapsed'];
   deleteSection: SlateStore['deleteSection'];
   restoreSection: SlateStore['restoreSection'];
   clearCompleted: SlateStore['clearCompleted'];
+  resetChecklist: (section: Section) => void;
   addTask: SlateStore['addTask'];
   updateTask: SlateStore['updateTask'];
   toggleTask: SlateStore['toggleTask'];
   moveTask: SlateStore['moveTask'];
   deleteTask: SlateStore['deleteTask'];
   restoreTasks: SlateStore['restoreTasks'];
+  onEditTask: (task: Task) => void;
+  onTaskToggled: (task: Task, nowDone: boolean, origin: { x: number; y: number }) => void;
+  pushUndo: (label: string, undo: () => void) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [undo, setUndo] = useState<{ label: string; undo: () => void } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const undoTimerRef = useRef<number>();
+  const lastCheckOriginRef = useRef<Map<string, { x: number; y: number }>>(new Map());
 
   // The completion module settles a toggle only after its animation ends, so
   // the row reflows into the done group after the sequence rather than during
@@ -82,9 +93,12 @@ export function Board({
   // it flips false it moves ahead of the first done task.
   const settle = useCallback(
     (taskId: string, nowDone: boolean) => {
-      toggleTask(taskId);
       const task = tasks.find((item) => item.id === taskId);
+      toggleTask(taskId);
       if (!task) return;
+      const origin = lastCheckOriginRef.current.get(taskId) ?? { x: window.innerWidth / 2, y: 120 };
+      lastCheckOriginRef.current.delete(taskId);
+      onTaskToggled(task, nowDone, origin);
       const sectionId = task.sectionId;
       if (nowDone) {
         moveTask(taskId, sectionId, null);
@@ -95,13 +109,11 @@ export function Board({
         moveTask(taskId, sectionId, firstDone ? firstDone.id : null);
       }
     },
-    [tasks, toggleTask, moveTask],
+    [tasks, toggleTask, moveTask, onTaskToggled],
   );
 
   const completion = useCompletion(settle);
   const drag = useTaskDrag(moveTask);
-
-  useEffect(() => () => window.clearTimeout(undoTimerRef.current), []);
 
   // Focus a row created this render (Enter / Backspace flows): the row does not
   // exist when addTask returns, so we stash its id and focus it in an effect.
@@ -115,12 +127,6 @@ export function Board({
     }
     setFocusId(null);
   }, [focusId, tasks]);
-
-  const pushUndo = useCallback((label: string, undoAction: () => void) => {
-    window.clearTimeout(undoTimerRef.current);
-    setUndo({ label, undo: undoAction });
-    undoTimerRef.current = window.setTimeout(() => setUndo(null), 5000);
-  }, []);
 
   const needle = query.trim().toLowerCase();
 
@@ -156,12 +162,13 @@ export function Board({
     return tasksForSection(section.id).length > 0;
   });
 
-  const runtime = pomodoro.runtime;
-  const timerTask = runtime ? tasks.find((task) => task.id === runtime.taskId) : undefined;
-
   const boardIsEmpty =
     visibleSections.every((section) => tasksForSection(section.id).length === 0) && orphans.length === 0;
   const emptyCopy = needle ? 'No matches' : 'Nothing here yet.';
+
+  const rememberOrigin = useCallback((taskId: string, origin: { x: number; y: number }) => {
+    lastCheckOriginRef.current.set(taskId, origin);
+  }, []);
 
   return (
     <div className="board-inner">
@@ -185,15 +192,18 @@ export function Board({
             key={section.id}
             section={section}
             tasks={tasksForSection(section.id)}
+            allSectionTasks={liveTasks.filter((task) => task.sectionId === section.id)}
             drag={drag}
             completion={completion}
             pomodoro={pomodoro}
             renameSection={renameSection}
             setSectionColor={setSectionColor}
+            setSectionKind={setSectionKind}
             toggleSectionCollapsed={toggleSectionCollapsed}
             deleteSection={deleteSection}
             restoreSection={restoreSection}
             clearCompleted={clearCompleted}
+            resetChecklist={resetChecklist}
             addTask={addTask}
             updateTask={updateTask}
             deleteTask={deleteTask}
@@ -201,6 +211,8 @@ export function Board({
             pushUndo={pushUndo}
             setFocusId={setFocusId}
             allTasks={tasks}
+            onEditTask={onEditTask}
+            rememberOrigin={rememberOrigin}
           />
         ))}
 
@@ -229,6 +241,8 @@ export function Board({
                   pushUndo={pushUndo}
                   setFocusId={setFocusId}
                   siblings={orphans}
+                  onEditTask={onEditTask}
+                  rememberOrigin={rememberOrigin}
                 />
               ))}
             </ul>
@@ -237,56 +251,6 @@ export function Board({
       </div>
 
       {boardIsEmpty && <p className="board-empty">{emptyCopy}</p>}
-
-      {runtime && (
-        <div className="timer-bar">
-          <span className="timer-phase" role="status">{PHASE_LABELS[runtime.phase]}</span>
-          <span className="timer-time">{formatRemaining(pomodoro.remaining)}</span>
-          <span className="timer-task">{timerTask?.title.trim() || 'Untitled task'}</span>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={runtime.paused ? 'Resume timer' : 'Pause timer'}
-            onClick={() => pomodoro.toggle(runtime.taskId)}
-          >
-            {runtime.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-          </button>
-          <button type="button" className="icon-button" aria-label="Skip phase" onClick={() => pomodoro.skip()}>
-            <SkipForward aria-hidden="true" />
-          </button>
-          <button type="button" className="icon-button" aria-label="Stop timer" onClick={() => pomodoro.stop()}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {undo && (
-        <div className="undo-toast" role="status">
-          <span>{undo.label}</span>
-          <button
-            type="button"
-            className="undo-toast-action"
-            onClick={() => {
-              undo.undo();
-              window.clearTimeout(undoTimerRef.current);
-              setUndo(null);
-            }}
-          >
-            <Undo2 aria-hidden="true" /> Undo
-          </button>
-          <button
-            type="button"
-            className="icon-button icon-button-quiet"
-            aria-label="Dismiss"
-            onClick={() => {
-              window.clearTimeout(undoTimerRef.current);
-              setUndo(null);
-            }}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -297,15 +261,18 @@ type CompletionApi = ReturnType<typeof useCompletion>;
 function ListCard({
   section,
   tasks,
+  allSectionTasks,
   drag,
   completion,
   pomodoro,
   renameSection,
   setSectionColor,
+  setSectionKind,
   toggleSectionCollapsed,
   deleteSection,
   restoreSection,
   clearCompleted,
+  resetChecklist,
   addTask,
   updateTask,
   deleteTask,
@@ -313,18 +280,23 @@ function ListCard({
   pushUndo,
   setFocusId,
   allTasks,
+  onEditTask,
+  rememberOrigin,
 }: {
   section: Section;
   tasks: Task[];
+  allSectionTasks: Task[];
   drag: DragApi;
   completion: CompletionApi;
   pomodoro: Pomodoro;
   renameSection: SlateStore['renameSection'];
   setSectionColor: SlateStore['setSectionColor'];
+  setSectionKind: SlateStore['setSectionKind'];
   toggleSectionCollapsed: SlateStore['toggleSectionCollapsed'];
   deleteSection: SlateStore['deleteSection'];
   restoreSection: SlateStore['restoreSection'];
   clearCompleted: SlateStore['clearCompleted'];
+  resetChecklist: (section: Section) => void;
   addTask: SlateStore['addTask'];
   updateTask: SlateStore['updateTask'];
   deleteTask: SlateStore['deleteTask'];
@@ -332,6 +304,8 @@ function ListCard({
   pushUndo: (label: string, undo: () => void) => void;
   setFocusId: (id: string) => void;
   allTasks: Task[];
+  onEditTask: (task: Task) => void;
+  rememberOrigin: (taskId: string, origin: { x: number; y: number }) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [title, setTitle] = useState(section.title);
@@ -342,7 +316,10 @@ function ListCard({
 
   const canDelete = section.id !== STARTER_INBOX_ID;
   const collapsed = section.collapsed;
-  const openCount = tasks.filter((task) => !task.done).length;
+  const totalCount = allSectionTasks.length;
+  const doneCountAll = allSectionTasks.filter((task) => task.done).length;
+  const progressPct = totalCount > 0 ? Math.round((doneCountAll / totalCount) * 100) : 0;
+  const allDone = totalCount > 0 && doneCountAll === totalCount;
 
   // Never overwrite the title field while it is focused: an incoming sync would
   // wipe what the user is typing.
@@ -413,7 +390,7 @@ function ListCard({
     // header is a sibling of the task list, so without this a drop onto the
     // header (position 0 / empty / collapsed list) would find no section and be
     // dropped. See the report's deviation note.
-    <section className="list" data-drop-section={section.id}>
+    <section className={`list${allDone ? ' is-complete' : ''}`} data-drop-section={section.id} style={{ '--card-accent': section.color } as React.CSSProperties}>
       <header
         className={`list-head${droppingAtStart ? ' drop-start' : ''}`}
         data-drop-start=""
@@ -455,7 +432,11 @@ function ListCard({
             }
           }}
         />
-        <span className="list-count">{openCount}</span>
+        {section.kind === 'routine' && <span className="kind-pill"><ListChecks aria-hidden="true" /></span>}
+        {section.kind === 'timeline' && <span className="kind-pill"><CalendarClock aria-hidden="true" /></span>}
+        <span className={`list-count${allDone ? ' is-complete' : ''}`}>
+          {totalCount > 0 ? `${doneCountAll}/${totalCount}` : '0'}
+        </span>
         <div className="list-actions">
           <button
             type="button"
@@ -501,6 +482,25 @@ function ListCard({
                     />
                   ))}
                 </div>
+                <div className="list-menu-kinds">
+                  {([
+                    { id: undefined, label: 'Checklist' },
+                    { id: 'routine' as SectionKind, label: 'Daily routine' },
+                    { id: 'timeline' as SectionKind, label: 'Timebox list' },
+                  ] as const).map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      className={`chip-button${section.kind === option.id ? ' is-selected' : ''}`}
+                      onClick={() => {
+                        setSectionKind(section.id, option.id);
+                        closeMenu();
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   className="list-menu-item"
@@ -516,7 +516,19 @@ function ListCard({
                   type="button"
                   className="list-menu-item"
                   role="menuitem"
-                  disabled={doneCount === 0}
+                  disabled={doneCountAll === 0}
+                  onClick={() => {
+                    closeMenu();
+                    resetChecklist(section);
+                  }}
+                >
+                  <RotateCcw aria-hidden="true" /> Reset checklist
+                </button>
+                <button
+                  type="button"
+                  className="list-menu-item"
+                  role="menuitem"
+                  disabled={doneCountAll === 0}
                   onClick={() => {
                     // `tasks` is the search-filtered list; the deleted IDs come
                     // back from the store so Undo restores hidden matches too.
@@ -549,6 +561,11 @@ function ListCard({
           </div>
         </div>
       </header>
+      {totalCount > 0 && (
+        <div className="list-progress-strip" aria-hidden="true">
+          <div className="list-progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
+      )}
 
       {!collapsed && (
         <ul className={`task-list${droppingAtEnd ? ' drop-end' : ''}`} data-drop-section={section.id}>
@@ -566,6 +583,8 @@ function ListCard({
               pushUndo={pushUndo}
               setFocusId={setFocusId}
               siblings={tasks}
+              onEditTask={onEditTask}
+              rememberOrigin={rememberOrigin}
             />
           ))}
           <li className="task-add">
@@ -620,6 +639,8 @@ function TaskRow({
   pushUndo,
   setFocusId,
   siblings,
+  onEditTask,
+  rememberOrigin,
 }: {
   task: Task;
   drag: DragApi;
@@ -632,6 +653,8 @@ function TaskRow({
   pushUndo: (label: string, undo: () => void) => void;
   setFocusId: (id: string) => void;
   siblings: Task[];
+  onEditTask: (task: Task) => void;
+  rememberOrigin: (taskId: string, origin: { x: number; y: number }) => void;
 }) {
   const [text, setText] = useState(task.title);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -693,6 +716,9 @@ function TaskRow({
   const taskLabel = task.title.trim() || 'Untitled task';
   const tomatoes = task.pomodoroCompleted ?? 0;
 
+  const suggested = inferSuggestedMinutes(task);
+  const hasMeta = task.startMin !== undefined || task.daypart !== undefined || task.priority !== undefined;
+
   return (
     <li
       data-drop-task={task.id}
@@ -722,8 +748,10 @@ function TaskRow({
         aria-checked={task.done}
         aria-label={task.done ? `Mark ${taskLabel} as not done` : `Mark ${taskLabel} as done`}
         onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => {
+        onClick={(event) => {
           if (drag.wasConsumed()) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          rememberOrigin(task.id, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
           completion.begin(task.id, !task.done);
         }}
       >
@@ -740,38 +768,57 @@ function TaskRow({
       >
         <GripVertical aria-hidden="true" />
       </span>
-      <span className="task-text-field">
-        <input
-          ref={inputRef}
-          className="task-text"
-          data-task-id={task.id}
-          value={text}
-          placeholder="Task"
-          aria-label="Task"
-          maxLength={400}
-          onChange={(event) => {
-            setText(event.target.value);
-            scheduleCommit(event.target.value);
-          }}
-          onBlur={commitNow}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              commitNow();
-              const id = addTask(task.sectionId, '', { afterTaskId: task.id });
-              if (id) setFocusId(id);
-            } else if (event.key === 'Backspace' && text.length === 0 && event.currentTarget.selectionStart === 0) {
-              const index = siblings.findIndex((item) => item.id === task.id);
-              const previous = siblings[index - 1];
-              event.preventDefault();
-              window.clearTimeout(commitTimerRef.current);
-              deleteTask(task.id);
-              if (previous) setFocusId(previous.id);
-            }
-          }}
-        />
-        <span className="task-strike" aria-hidden="true" />
-      </span>
+      <div className="task-main">
+        <span className="task-text-field">
+          <input
+            ref={inputRef}
+            className="task-text"
+            data-task-id={task.id}
+            value={text}
+            placeholder="Task"
+            aria-label="Task"
+            maxLength={400}
+            onChange={(event) => {
+              setText(event.target.value);
+              scheduleCommit(event.target.value);
+            }}
+            onBlur={commitNow}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitNow();
+                const id = addTask(task.sectionId, '', { afterTaskId: task.id });
+                if (id) setFocusId(id);
+              } else if (event.key === 'Backspace' && text.length === 0 && event.currentTarget.selectionStart === 0) {
+                const index = siblings.findIndex((item) => item.id === task.id);
+                const previous = siblings[index - 1];
+                event.preventDefault();
+                window.clearTimeout(commitTimerRef.current);
+                deleteTask(task.id);
+                if (previous) setFocusId(previous.id);
+              }
+            }}
+          />
+          <span className="task-strike" aria-hidden="true" />
+        </span>
+        {hasMeta && (
+          <div className="task-meta-pills">
+            {task.startMin !== undefined && (
+              <button type="button" className="meta-pill is-time" onClick={() => onEditTask(task)}>
+                {formatTimeMin(task.startMin)}{task.durationMin ? ` · ${formatDuration(task.durationMin)}` : ''}
+              </button>
+            )}
+            {task.daypart && (
+              <button type="button" className="meta-pill is-daypart" onClick={() => onEditTask(task)}>
+                {DAYPART_LABELS[task.daypart]}
+              </button>
+            )}
+            {task.priority && (
+              <span className={`meta-pill is-prio-${task.priority}`}>{task.priority}</span>
+            )}
+          </div>
+        )}
+      </div>
       <div className="task-trailing" ref={menuRef}>
         {tomatoes > 0 && (
           <span className="task-tomatoes" aria-label={`${tomatoes} focus ${tomatoes === 1 ? 'session' : 'sessions'} done`}>
@@ -786,11 +833,11 @@ function TaskRow({
           aria-label={
             session
               ? (session.paused ? `Resume focus timer for ${taskLabel}` : `Pause focus timer for ${taskLabel}`)
-              : `Start focus timer for ${taskLabel}`
+              : `Start ${suggested}m focus timer for ${taskLabel}`
           }
           aria-pressed={timerRunning}
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => pomodoro.toggle(task.id)}
+          onClick={() => pomodoro.toggle(task.id, suggested)}
         >
           <Timer aria-hidden="true" />
         </button>
@@ -808,6 +855,17 @@ function TaskRow({
         </button>
         {menuOpen && (
           <div className="list-menu-popover" role="menu">
+            <button
+              type="button"
+              className="list-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onEditTask(task);
+              }}
+            >
+              <Edit3 aria-hidden="true" /> Edit details & time
+            </button>
             <button
               type="button"
               className="list-menu-item list-menu-danger"

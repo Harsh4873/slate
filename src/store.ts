@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isDateKey, isTimestamp } from './dates';
 import {
   createInitialState,
+  isDaypart,
   isPriority,
+  isSectionKind,
   makeId,
   DEFAULT_COLOR,
+  type Daypart,
   type Section,
+  type SectionKind,
   type SlateSettings,
   type SlateState,
   type Task,
@@ -13,9 +17,11 @@ import {
   type ThemePreference,
 } from './model';
 import type { ImportedList } from './import-markdown';
+import { clearMomentumStorage } from './momentum';
 import { applyMoveTask } from './move-task';
 import { needsRebalance, orderBetween, rebalanced, sortByOrder, ORDER_GAP } from './order';
 import { mergeStates, stableStringify, timestampAfterState } from './sync-core';
+import { isValidDurationMin, isValidStartMin } from './timebox';
 
 const DATABASE_NAME = 'slate-todo';
 const DATABASE_VERSION = 1;
@@ -40,25 +46,36 @@ export interface TaskExtras {
   due?: string;
   priority?: TaskPriority;
   afterTaskId?: string;
+  daypart?: Daypart;
+  startMin?: number;
+  durationMin?: number;
+  color?: string;
+  points?: number;
 }
 
 export interface SlateStore {
   state: SlateState | null;
   storageMode: StorageMode;
   storageWarning?: string;
-  addSection: (title: string) => string | undefined;
+  addSection: (title: string, kind?: SectionKind) => string | undefined;
   renameSection: (sectionId: string, title: string) => void;
   setSectionColor: (sectionId: string, color: string) => void;
+  setSectionKind: (sectionId: string, kind: SectionKind | undefined) => void;
   toggleSectionCollapsed: (sectionId: string) => void;
   moveSection: (sectionId: string, direction: -1 | 1) => void;
   deleteSection: (sectionId: string) => void;
   restoreSection: (sectionId: string, taskIds: string[]) => void;
   clearCompleted: (sectionId: string) => string[];
+  resetChecklist: (sectionId: string) => string[];
   addTask: (sectionId: string, title: string, extras?: TaskExtras) => string | undefined;
   addTaskToNewSection: (sectionTitle: string, title: string, extras?: TaskExtras) => void;
-  importLists: (lists: ImportedList[]) => number;
-  updateTask: (taskId: string, patch: Partial<Pick<Task, 'title' | 'notes' | 'due' | 'priority' | 'sectionId'>>) => void;
+  importLists: (lists: ImportedList[], options?: { skipDuplicates?: boolean }) => number;
+  updateTask: (
+    taskId: string,
+    patch: Partial<Pick<Task, 'title' | 'notes' | 'due' | 'priority' | 'sectionId' | 'daypart' | 'startMin' | 'durationMin' | 'color' | 'points'>>,
+  ) => void;
   toggleTask: (taskId: string) => void;
+  setTasksDone: (taskIds: string[], done: boolean) => void;
   countPomodoro: (taskId: string) => void;
   moveTask: (taskId: string, sectionId: string, beforeTaskId: string | null) => void;
   deleteTask: (taskId: string) => void;
@@ -125,10 +142,16 @@ function parseSection(value: unknown): Section | null {
     color: isHexColor(raw.color) ? raw.color : DEFAULT_COLOR,
     order: raw.order,
     collapsed: raw.collapsed === true,
+    ...(isSectionKind(raw.kind) ? { kind: raw.kind } : {}),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     ...(raw.deleted === true ? { deleted: true as const } : {}),
   };
+}
+
+function parsePoints(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 500) return undefined;
+  return value;
 }
 
 function parseTask(value: unknown): Task | null {
@@ -141,6 +164,7 @@ function parseTask(value: unknown): Task | null {
   if (typeof raw.title !== 'string') return null;
   if (!isTimestamp(raw.createdAt) || !isTimestamp(raw.updatedAt)) return null;
   if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) return null;
+  const points = parsePoints(raw.points);
   return {
     id: raw.id,
     sectionId: raw.sectionId,
@@ -153,6 +177,11 @@ function parseTask(value: unknown): Task | null {
     ...(typeof raw.pomodoroCompleted === 'number' && Number.isInteger(raw.pomodoroCompleted) && raw.pomodoroCompleted > 0
       ? { pomodoroCompleted: raw.pomodoroCompleted }
       : {}),
+    ...(isDaypart(raw.daypart) ? { daypart: raw.daypart } : {}),
+    ...(isValidStartMin(raw.startMin) ? { startMin: raw.startMin } : {}),
+    ...(isValidDurationMin(raw.durationMin) ? { durationMin: raw.durationMin } : {}),
+    ...(isHexColor(raw.color) ? { color: raw.color } : {}),
+    ...(points !== undefined ? { points } : {}),
     order: raw.order,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
@@ -515,8 +544,9 @@ export function useSlateStore(): SlateStore {
     return changed.length ? { type: 'sections', sections: changed } : null;
   }, []);
 
-  const addSection = useCallback((title: string) => {
-    const trimmed = title.trim() || 'New list';
+  const addSection = useCallback((title: string, kind?: SectionKind) => {
+    const fallback = kind === 'routine' ? 'Daily routine' : kind === 'timeline' ? 'Daily timebox' : 'New list';
+    const trimmed = title.trim() || fallback;
     let createdId: string | undefined;
     commit((previous) => {
       const now = timestampAfterState(previous);
@@ -525,9 +555,10 @@ export function useSlateStore(): SlateStore {
       const section: Section = {
         id: makeId('section'),
         title: trimmed,
-        color: DEFAULT_COLOR,
+        color: kind === 'routine' ? '#5c8a6a' : kind === 'timeline' ? '#4e5d94' : DEFAULT_COLOR,
         order: lastOrder + ORDER_GAP,
         collapsed: false,
+        ...(kind ? { kind } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -544,7 +575,9 @@ export function useSlateStore(): SlateStore {
       const sections = previous.sections.map((section) => {
         if (section.id !== sectionId || section.deleted) return section;
         changed = true;
-        return { ...section, ...patch, updatedAt: now };
+        const nextSection: Section = { ...section, ...patch, updatedAt: now };
+        if ('kind' in patch && patch.kind === undefined) delete nextSection.kind;
+        return nextSection;
       });
       return changed ? { ...previous, sections } : previous;
     }, (next, previous) => [changedSectionsMutation(next, previous)]);
@@ -558,6 +591,10 @@ export function useSlateStore(): SlateStore {
 
   const setSectionColor = useCallback((sectionId: string, color: string) => {
     patchSection(sectionId, { color });
+  }, [patchSection]);
+
+  const setSectionKind = useCallback((sectionId: string, kind: SectionKind | undefined) => {
+    patchSection(sectionId, { kind });
   }, [patchSection]);
 
   const toggleSectionCollapsed = useCallback((sectionId: string) => {
@@ -664,6 +701,27 @@ export function useSlateStore(): SlateStore {
     return deletedIds;
   }, [commit, changedTasksMutation]);
 
+  const resetChecklist = useCallback((sectionId: string) => {
+    let previouslyDoneIds: string[] = [];
+    commit((previous) => {
+      const now = timestampAfterState(previous);
+      const ids = previous.tasks
+        .filter((task) => task.sectionId === sectionId && task.done && !task.deleted)
+        .map((task) => task.id);
+      if (!ids.length) return previous;
+      previouslyDoneIds = ids;
+      const targets = new Set(ids);
+      const tasks = previous.tasks.map((task) => {
+        if (!targets.has(task.id)) return task;
+        const nextTask: Task = { ...task, done: false, updatedAt: now };
+        delete nextTask.completedAt;
+        return nextTask;
+      });
+      return { ...previous, tasks };
+    }, (next, previous) => [changedTasksMutation(next, previous)]);
+    return previouslyDoneIds;
+  }, [commit, changedTasksMutation]);
+
   const buildTask = useCallback((previous: SlateState, sectionId: string, title: string, extras: TaskExtras | undefined, now: string): Task => {
     const siblings = sortByOrder(previous.tasks.filter((task) => task.sectionId === sectionId && !task.deleted));
     let order = (siblings.length ? siblings[siblings.length - 1].order : 0) + ORDER_GAP;
@@ -677,6 +735,7 @@ export function useSlateStore(): SlateStore {
         }
       }
     }
+    const points = parsePoints(extras?.points);
     return {
       id: makeId('task'),
       sectionId,
@@ -685,6 +744,11 @@ export function useSlateStore(): SlateStore {
       done: false,
       ...(extras?.due && isDateKey(extras.due) ? { due: extras.due } : {}),
       ...(extras?.priority ? { priority: extras.priority } : {}),
+      ...(extras?.daypart && isDaypart(extras.daypart) ? { daypart: extras.daypart } : {}),
+      ...(extras?.startMin !== undefined && isValidStartMin(extras.startMin) ? { startMin: extras.startMin } : {}),
+      ...(extras?.durationMin !== undefined && isValidDurationMin(extras.durationMin) ? { durationMin: extras.durationMin } : {}),
+      ...(extras?.color && isHexColor(extras.color) ? { color: extras.color } : {}),
+      ...(points !== undefined ? { points } : {}),
       order,
       createdAt: now,
       updatedAt: now,
@@ -736,12 +800,15 @@ export function useSlateStore(): SlateStore {
   // Firestore mutation per task, which for a full day's outline is dozens of
   // each. An imported list whose title matches a live list appends to that list
   // rather than creating a second one with the same name.
-  const importLists = useCallback((incoming: ImportedList[]) => {
+  const importLists = useCallback((incoming: ImportedList[], options?: { skipDuplicates?: boolean }) => {
     let created = 0;
+    const skipDuplicates = options?.skipDuplicates === true;
     commit((previous) => {
       const usable = incoming
         .map((list) => ({
           title: list.title.trim(),
+          color: list.color,
+          kind: list.kind,
           tasks: list.tasks.filter((task) => task.title.trim()),
         }))
         .filter((list) => list.title && list.tasks.length);
@@ -754,37 +821,61 @@ export function useSlateStore(): SlateStore {
       let sectionOrder = live.length ? Math.max(...live.map((section) => section.order)) : 0;
 
       for (const list of usable) {
-        let target = live.find(
-          (section) => section.title.trim().toLowerCase() === list.title.toLowerCase(),
+        let targetIndex = sections.findIndex(
+          (section) => !section.deleted && section.title.trim().toLowerCase() === list.title.toLowerCase(),
         );
-        if (!target) {
+        if (targetIndex < 0) {
           sectionOrder += ORDER_GAP;
-          target = {
+          const createdSection: Section = {
             id: makeId('section'),
             title: list.title.slice(0, 200),
-            color: DEFAULT_COLOR,
+            color: list.color && isHexColor(list.color) ? list.color : DEFAULT_COLOR,
             order: sectionOrder,
             collapsed: false,
+            ...(list.kind && isSectionKind(list.kind) ? { kind: list.kind } : {}),
             createdAt: now,
             updatedAt: now,
           };
-          sections.push(target);
-          live.push(target);
+          sections.push(createdSection);
+          live.push(createdSection);
+          targetIndex = sections.length - 1;
+        } else {
+          const existing = sections[targetIndex];
+          const needsMeta = (list.kind && !existing.kind) || (list.color && existing.color === DEFAULT_COLOR && list.color !== DEFAULT_COLOR);
+          if (needsMeta) {
+            sections[targetIndex] = {
+              ...existing,
+              ...(list.kind && !existing.kind ? { kind: list.kind } : {}),
+              ...(list.color && isHexColor(list.color) && existing.color === DEFAULT_COLOR ? { color: list.color } : {}),
+              updatedAt: now,
+            };
+          }
         }
 
-        const sectionId = target.id;
+        const sectionId = sections[targetIndex].id;
         const siblings = tasks.filter((task) => task.sectionId === sectionId && !task.deleted);
+        const existingTitles = new Set(siblings.map((task) => task.title.trim().toLowerCase()));
         let taskOrder = siblings.length ? Math.max(...siblings.map((task) => task.order)) : 0;
 
         for (const item of list.tasks) {
+          const title = item.title.trim().slice(0, 400);
+          if (skipDuplicates && existingTitles.has(title.toLowerCase())) continue;
+          existingTitles.add(title.toLowerCase());
           taskOrder += ORDER_GAP;
+          const points = parsePoints(item.points);
           tasks.push({
             id: makeId('task'),
             sectionId,
-            title: item.title.trim().slice(0, 400),
-            notes: '',
+            title,
+            notes: item.notes ?? '',
             done: item.done,
             ...(item.done ? { completedAt: now } : {}),
+            ...(item.priority && isPriority(item.priority) ? { priority: item.priority } : {}),
+            ...(item.daypart && isDaypart(item.daypart) ? { daypart: item.daypart } : {}),
+            ...(item.startMin !== undefined && isValidStartMin(item.startMin) ? { startMin: item.startMin } : {}),
+            ...(item.durationMin !== undefined && isValidDurationMin(item.durationMin) ? { durationMin: item.durationMin } : {}),
+            ...(item.color && isHexColor(item.color) ? { color: item.color } : {}),
+            ...(points !== undefined ? { points } : {}),
             order: taskOrder,
             createdAt: now,
             updatedAt: now,
@@ -801,7 +892,10 @@ export function useSlateStore(): SlateStore {
     return created;
   }, [commit, changedSectionsMutation, changedTasksMutation]);
 
-  const updateTask = useCallback((taskId: string, patch: Partial<Pick<Task, 'title' | 'notes' | 'due' | 'priority' | 'sectionId'>>) => {
+  const updateTask = useCallback((
+    taskId: string,
+    patch: Partial<Pick<Task, 'title' | 'notes' | 'due' | 'priority' | 'sectionId' | 'daypart' | 'startMin' | 'durationMin' | 'color' | 'points'>>,
+  ) => {
     commit((previous) => {
       const now = timestampAfterState(previous);
       let changed = false;
@@ -810,6 +904,21 @@ export function useSlateStore(): SlateStore {
         const nextTask: Task = { ...task, ...patch, updatedAt: now };
         if (patch.due === undefined && 'due' in patch) delete nextTask.due;
         if (patch.priority === undefined && 'priority' in patch) delete nextTask.priority;
+        if (patch.daypart === undefined && 'daypart' in patch) delete nextTask.daypart;
+        if ('startMin' in patch && (patch.startMin === undefined || !isValidStartMin(patch.startMin))) {
+          delete nextTask.startMin;
+        }
+        if ('durationMin' in patch && (patch.durationMin === undefined || !isValidDurationMin(patch.durationMin))) {
+          delete nextTask.durationMin;
+        }
+        if ('color' in patch && (patch.color === undefined || !isHexColor(patch.color))) {
+          delete nextTask.color;
+        }
+        if ('points' in patch) {
+          const valid = parsePoints(patch.points);
+          if (valid === undefined) delete nextTask.points;
+          else nextTask.points = valid;
+        }
         if (patch.title !== undefined) nextTask.title = patch.title;
         if (patch.sectionId && patch.sectionId !== task.sectionId) {
           const siblings = previous.tasks.filter((item) => item.sectionId === patch.sectionId && !item.deleted);
@@ -830,6 +939,24 @@ export function useSlateStore(): SlateStore {
         if (task.id !== taskId || task.deleted) return task;
         changed = true;
         const done = !task.done;
+        const next: Task = { ...task, done, updatedAt: now };
+        if (done) next.completedAt = now;
+        else delete next.completedAt;
+        return next;
+      });
+      return changed ? { ...previous, tasks } : previous;
+    }, (next, previous) => [changedTasksMutation(next, previous)]);
+  }, [commit, changedTasksMutation]);
+
+  const setTasksDone = useCallback((taskIds: string[], done: boolean) => {
+    if (!taskIds.length) return;
+    const targets = new Set(taskIds);
+    commit((previous) => {
+      const now = timestampAfterState(previous);
+      let changed = false;
+      const tasks = previous.tasks.map((task) => {
+        if (!targets.has(task.id) || task.deleted || task.done === done) return task;
+        changed = true;
         const next: Task = { ...task, done, updatedAt: now };
         if (done) next.completedAt = now;
         else delete next.completedAt;
@@ -944,6 +1071,7 @@ export function useSlateStore(): SlateStore {
     } catch {
       // localStorage may be blocked entirely; IndexedDB clear still runs.
     }
+    clearMomentumStorage();
     await clearIndexedDbStore();
     persistenceSuspendedRef.current = false;
   }, []);
@@ -955,16 +1083,19 @@ export function useSlateStore(): SlateStore {
     addSection,
     renameSection,
     setSectionColor,
+    setSectionKind,
     toggleSectionCollapsed,
     moveSection,
     deleteSection,
     restoreSection,
     clearCompleted,
+    resetChecklist,
     addTask,
     addTaskToNewSection,
     importLists,
     updateTask,
     toggleTask,
+    setTasksDone,
     countPomodoro,
     moveTask,
     deleteTask,
@@ -982,16 +1113,19 @@ export function useSlateStore(): SlateStore {
     addSection,
     renameSection,
     setSectionColor,
+    setSectionKind,
     toggleSectionCollapsed,
     moveSection,
     deleteSection,
     restoreSection,
     clearCompleted,
+    resetChecklist,
     addTask,
     addTaskToNewSection,
     importLists,
     updateTask,
     toggleTask,
+    setTasksDone,
     countPomodoro,
     moveTask,
     deleteTask,
