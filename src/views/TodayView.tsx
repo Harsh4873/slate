@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  CalendarClock,
   Check,
   ClipboardPaste,
   Flame,
@@ -17,19 +16,9 @@ import { useMemo } from 'react';
 import { DAYPART_LABELS, type Daypart, type Section, type Task } from '../model';
 import { sortByOrder } from '../order';
 import type { LevelInfo, MomentumState, StreakSummary, TodayStats } from '../momentum';
-import {
-  DEFAULT_TIMEBOX_DURATION_MIN,
-  computeTimelineSnapshot,
-  currentDaypart,
-  dayCountdownLabel,
-  formatDuration,
-  formatMinutesUntil,
-  formatTimeRange,
-  inferSuggestedMinutes,
-} from '../timebox';
+import { currentDaypart, dayCountdownLabel, inferSuggestedMinutes } from '../timebox';
 import type { usePomodoro } from '../usePomodoro';
 import { RoutineCard } from './RoutineCard';
-import { TimeboxView } from './TimeboxView';
 
 type Pomodoro = ReturnType<typeof usePomodoro>;
 
@@ -69,9 +58,6 @@ export function TodayView({
   onResetChecklist,
   onAddTask,
   onEditTask,
-  onUpdateTask,
-  onAddTimebox,
-  onScheduleExisting,
   onOpenStakes,
   onOpenImport,
   onCreateRoutine,
@@ -90,9 +76,6 @@ export function TodayView({
   onResetChecklist: (section: Section) => void;
   onAddTask: (sectionId: string, title: string, daypart?: Daypart) => void;
   onEditTask: (task: Task) => void;
-  onUpdateTask: (taskId: string, patch: Partial<Pick<Task, 'startMin' | 'durationMin'>>) => void;
-  onAddTimebox: (suggestedStartMin: number) => void;
-  onScheduleExisting: (task: Task, startMin: number) => void;
   onOpenStakes: () => void;
   onOpenImport: () => void;
   onCreateRoutine: () => void;
@@ -114,50 +97,37 @@ export function TodayView({
 
   const regularLists = useMemo(() => {
     const routineIds = new Set(routineSections.map((section) => section.id));
-    return liveSections.filter(
-      (section) => !routineIds.has(section.id) && section.kind !== 'timeline',
-    );
+    return liveSections.filter((section) => !routineIds.has(section.id));
   }, [liveSections, routineSections]);
 
-  const timeline = useMemo(() => computeTimelineSnapshot(liveTasks, nowMin), [liveTasks, nowMin]);
-
-  // Pick a spotlight task: active timebox > next upcoming timebox > next unchecked routine item.
   const activePart = currentDaypart(nowMin);
-  const nextRoutineItem = useMemo(() => {
+  const spotlight = useMemo(() => {
     const routineIds = new Set(routineSections.map((section) => section.id));
-    const candidates = sortByOrder(
+    const openRoutine = sortByOrder(
       liveTasks.filter((task) => !task.done && routineIds.has(task.sectionId)),
     );
-    return candidates.find((task) => task.daypart === activePart) ?? candidates[0] ?? null;
+    const preferred = openRoutine.find((task) => task.daypart === activePart) ?? openRoutine[0];
+    if (preferred) return preferred;
+    return sortByOrder(liveTasks.filter((task) => !task.done))[0] ?? null;
   }, [routineSections, liveTasks, activePart]);
-
-  const spotlight = timeline.active ?? timeline.next ?? nextRoutineItem;
-  const spotlightKind = timeline.active
-    ? 'now'
-    : timeline.next
-      ? 'next'
-      : nextRoutineItem
-        ? 'routine'
-        : null;
 
   function handleSpotlightCheck(event: MouseEvent<HTMLButtonElement>, task: Task) {
     const rect = event.currentTarget.getBoundingClientRect();
     onToggleTask(task, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   }
 
-  // Fresh empty visitor: zero tasks anywhere -> calm, clean starter launchpad.
   if (stats.total === 0) {
     return (
       <div className="today-empty">
         <div className="today-empty-card">
           <h2>Ready when you are</h2>
-          <p>Start with a clean checklist, build a repeatable daily routine, or import a timebox schedule.</p>
+          <p>Start a daily routine checklist, paste a list, or open your boards.</p>
           <div className="today-empty-actions">
             <button type="button" className="button button-primary" onClick={onCreateRoutine}>
               <ListChecks aria-hidden="true" /> New daily routine
             </button>
             <button type="button" className="button button-secondary" onClick={onOpenImport}>
-              <ClipboardPaste aria-hidden="true" /> Import schedule or list
+              <ClipboardPaste aria-hidden="true" /> Paste list
             </button>
             <button type="button" className="button button-secondary" onClick={onOpenBoard}>
               <Plus aria-hidden="true" /> Open lists
@@ -172,14 +142,13 @@ export function TodayView({
 
   return (
     <div className="today-view">
-      {/* ── Momentum & Stakes HUD ───────────────────────────── */}
       <section className={`momentum-hud${perfectDay ? ' is-perfect' : ''}${streak.atRisk ? ' is-at-risk' : ''}`}>
         <div className="hud-primary">
           <ProgressRing pct={stats.pct} complete={perfectDay} />
           <div className="hud-summary">
             <div className="hud-headline">
               <strong>
-                {perfectDay ? 'Perfect day locked in' : `${stats.done} of ${stats.total} done`}
+                {perfectDay ? 'Perfect day!' : `${stats.done} of ${stats.total} done`}
               </strong>
               <span className="hud-countdown">{dayCountdownLabel(nowMin)}</span>
             </div>
@@ -190,7 +159,7 @@ export function TodayView({
               <div className="xp-bar-track" aria-label={`${level.currentXp} of ${level.nextLevelXp} XP`}>
                 <div className="xp-bar-fill" style={{ width: `${level.progressPct}%` }} />
               </div>
-              <span className="xp-bar-label">{stats.earnedXp} XP today</span>
+              <span className="xp-bar-label">{stats.earnedXp} XP</span>
             </div>
           </div>
         </div>
@@ -216,21 +185,21 @@ export function TodayView({
               <strong>{comboCount}×</strong> Combo
             </span>
           )}
-
-          <div className="week-dots" aria-label="Last 7 days">
-            {streak.weekDots.map((dot) => (
-              <span
-                key={dot.dateKey}
-                className={`week-dot is-${dot.status}`}
-                title={`${dot.dateKey}: ${dot.status}`}
-              >
-                {dot.label}
-              </span>
-            ))}
-          </div>
         </div>
 
-        {(momentum.stakeReward || momentum.stakePenalty) && (
+        <div className="week-dots" aria-label="Last 7 days">
+          {streak.weekDots.map((dot) => (
+            <span
+              key={dot.dateKey}
+              className={`week-dot is-${dot.status}`}
+              title={`${dot.dateKey}: ${dot.status}`}
+            >
+              {dot.label}
+            </span>
+          ))}
+        </div>
+
+        {(momentum.stakeReward || momentum.stakePenalty) ? (
           <button type="button" className="stake-pledge-strip" onClick={onOpenStakes}>
             {momentum.stakeReward && (
               <span className="pledge-item is-reward">
@@ -243,51 +212,26 @@ export function TodayView({
               </span>
             )}
           </button>
-        )}
-        {!momentum.stakeReward && !momentum.stakePenalty && (
+        ) : (
           <button type="button" className="stake-pledge-cta" onClick={onOpenStakes}>
-            Set a reward & stake for finishing {momentum.dailyTargetPct}% today →
+            Set a reward & stake for {momentum.dailyTargetPct}% today →
           </button>
         )}
       </section>
 
-      {/* ── Right Now / Next Spotlight Card ─────────────────── */}
       {spotlight && (() => {
-        const startMin = spotlight.startMin;
-        const durationMin = spotlight.durationMin ?? DEFAULT_TIMEBOX_DURATION_MIN;
-        const isNow = spotlightKind === 'now' && startMin !== undefined;
-        const elapsedPct = isNow
-          ? Math.min(100, Math.max(0, Math.round(((nowMin - startMin) / durationMin) * 100)))
-          : 0;
         const suggested = inferSuggestedMinutes(spotlight);
         const running = pomodoro.isRunning(spotlight.id);
         const accent = spotlight.color ?? '#2563eb';
         return (
           <section
-            className={`spotlight-card is-${spotlightKind}`}
+            className="spotlight-card"
             style={{ '--spot-color': accent } as CSSProperties}
           >
             <div className="spotlight-top">
-              <div className="spotlight-label-row">
-                <span className={`live-pill${isNow ? '' : ' is-soft'}`}>
-                  {spotlightKind === 'now'
-                    ? 'RIGHT NOW'
-                    : spotlightKind === 'next'
-                      ? `UP NEXT IN ${formatMinutesUntil((startMin ?? nowMin) - nowMin)}`
-                      : `NEXT · ${DAYPART_LABELS[spotlight.daypart ?? activePart].toUpperCase()}`}
-                </span>
-                {startMin !== undefined && (
-                  <span className="spotlight-time">
-                    <CalendarClock aria-hidden="true" />
-                    {formatTimeRange(startMin, durationMin)} ({formatDuration(durationMin)})
-                  </span>
-                )}
-              </div>
-              {timeline.slipped.length > 0 && (
-                <span className="slipped-badge">
-                  <AlertCircle aria-hidden="true" /> {timeline.slipped.length} missed earlier
-                </span>
-              )}
+              <span className="live-pill is-soft">
+                NEXT UP{spotlight.daypart ? ` · ${DAYPART_LABELS[spotlight.daypart].toUpperCase()}` : ''}
+              </span>
             </div>
 
             <div className="spotlight-main">
@@ -312,113 +256,84 @@ export function TodayView({
                 </button>
               </div>
             </div>
-
-            {isNow && (
-              <div className="spotlight-progress">
-                <div className="spotlight-progress-track">
-                  <div className="spotlight-progress-fill" style={{ width: `${elapsedPct}%` }} />
-                </div>
-                <span>{formatMinutesUntil(startMin + durationMin - nowMin)} left</span>
-              </div>
-            )}
           </section>
         );
       })()}
 
-      {/* ── Main Interactive 2-Column Layout ────────────────── */}
-      <div className={`today-grid${timeline.scheduled.length === 0 ? ' is-single' : ''}`}>
-        <div className="today-col-main">
-          {routineSections.map((section) => (
-            <RoutineCard
+      <div className="today-stack">
+        {routineSections.map((section) => (
+          <RoutineCard
+            key={section.id}
+            section={section}
+            tasks={liveTasks}
+            nowMin={nowMin}
+            pomodoro={pomodoro}
+            onToggleTask={onToggleTask}
+            onResetChecklist={onResetChecklist}
+            onAddTask={onAddTask}
+            onEditTask={onEditTask}
+          />
+        ))}
+
+        {regularLists.map((section) => {
+          const listTasks = sortByOrder(liveTasks.filter((task) => task.sectionId === section.id));
+          if (listTasks.length === 0 && regularLists.length > 1) return null;
+          const open = listTasks.filter((task) => !task.done);
+          const done = listTasks.filter((task) => task.done);
+          const ordered = [...open, ...done];
+          const pct = listTasks.length > 0 ? Math.round((done.length / listTasks.length) * 100) : 0;
+          return (
+            <section
               key={section.id}
-              section={section}
-              tasks={liveTasks}
-              nowMin={nowMin}
-              pomodoro={pomodoro}
-              onToggleTask={onToggleTask}
-              onResetChecklist={onResetChecklist}
-              onAddTask={onAddTask}
-              onEditTask={onEditTask}
-            />
-          ))}
-
-          {regularLists.map((section) => {
-            const listTasks = sortByOrder(liveTasks.filter((task) => task.sectionId === section.id));
-            if (listTasks.length === 0 && regularLists.length > 1) return null;
-            const open = listTasks.filter((task) => !task.done);
-            const done = listTasks.filter((task) => task.done);
-            const ordered = [...open, ...done];
-            const pct = listTasks.length > 0 ? Math.round((done.length / listTasks.length) * 100) : 0;
-            return (
-              <section
-                key={section.id}
-                className="compact-list-card"
-                style={{ '--card-accent': section.color } as CSSProperties}
-              >
-                <header className="compact-list-head">
-                  <span className="routine-dot" aria-hidden="true" />
-                  <h3>{section.title}</h3>
-                  <span className="list-count">{done.length}/{listTasks.length}</span>
-                  <button type="button" className="text-link-button" onClick={onOpenBoard}>
-                    Manage
-                  </button>
-                </header>
-                <div className="routine-progress-track" aria-hidden="true">
-                  <div className="routine-progress-fill" style={{ width: `${pct}%` }} />
-                </div>
-                {ordered.length === 0 ? (
-                  <p className="compact-list-empty">Nothing queued yet.</p>
-                ) : (
-                  <ul className="routine-list">
-                    {ordered.map((task) => (
-                      <li key={task.id} className={`routine-row${task.done ? ' is-done' : ''}`}>
-                        <button
-                          type="button"
-                          className="task-check"
-                          role="checkbox"
-                          aria-checked={task.done}
-                          aria-label={task.done ? `Uncheck ${task.title}` : `Complete ${task.title}`}
-                          onClick={(event) => {
-                            const rect = event.currentTarget.getBoundingClientRect();
-                            onToggleTask(task, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-                          }}
-                        >
-                          <span className="task-bubble" />
-                          <Check aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="routine-row-body"
-                          onClick={() => onEditTask(task)}
-                        >
-                          <span className="routine-row-text">{task.title || 'Untitled task'}</span>
-                        </button>
-                        <span className="xp-chip">+{task.points ?? 10}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
-
-        {timeline.scheduled.length > 0 && (
-          <div className="today-col-side">
-            <TimeboxView
-              tasks={liveTasks}
-              sections={liveSections}
-              nowMin={nowMin}
-              pomodoro={pomodoro}
-              compact
-              onToggleTask={onToggleTask}
-              onEditTask={onEditTask}
-              onUpdateTask={onUpdateTask}
-              onAddTimebox={onAddTimebox}
-              onScheduleExisting={onScheduleExisting}
-            />
-          </div>
-        )}
+              className="compact-list-card"
+              style={{ '--card-accent': section.color } as CSSProperties}
+            >
+              <header className="compact-list-head">
+                <span className="routine-dot" aria-hidden="true" />
+                <h3>{section.title}</h3>
+                <span className="list-count">{done.length}/{listTasks.length}</span>
+                <button type="button" className="text-link-button" onClick={onOpenBoard}>
+                  Manage
+                </button>
+              </header>
+              <div className="routine-progress-track" aria-hidden="true">
+                <div className="routine-progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+              {ordered.length === 0 ? (
+                <p className="compact-list-empty">Nothing queued yet.</p>
+              ) : (
+                <ul className="routine-list">
+                  {ordered.map((task) => (
+                    <li key={task.id} className={`routine-row${task.done ? ' is-done' : ''}`}>
+                      <button
+                        type="button"
+                        className="task-check"
+                        role="checkbox"
+                        aria-checked={task.done}
+                        aria-label={task.done ? `Uncheck ${task.title}` : `Complete ${task.title}`}
+                        onClick={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          onToggleTask(task, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+                        }}
+                      >
+                        <span className="task-bubble" />
+                        <Check aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="routine-row-body"
+                        onClick={() => onEditTask(task)}
+                      >
+                        <span className="routine-row-text">{task.title || 'Untitled task'}</span>
+                      </button>
+                      <span className="xp-chip">+{task.points ?? 10}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );

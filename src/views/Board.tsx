@@ -1,5 +1,4 @@
 import {
-  CalendarClock,
   Check,
   Edit3,
   Ellipsis,
@@ -29,7 +28,7 @@ import {
 } from '../model';
 import { sortByOrder } from '../order';
 import type { SlateStore } from '../store';
-import { formatDuration, formatTimeMin, inferSuggestedMinutes } from '../timebox';
+import { inferSuggestedMinutes } from '../timebox';
 import { useCompletion } from '../useCompletion';
 import { useTaskDrag } from '../useTaskDrag';
 import type { usePomodoro } from '../usePomodoro';
@@ -433,7 +432,6 @@ function ListCard({
           }}
         />
         {section.kind === 'routine' && <span className="kind-pill"><ListChecks aria-hidden="true" /></span>}
-        {section.kind === 'timeline' && <span className="kind-pill"><CalendarClock aria-hidden="true" /></span>}
         <span className={`list-count${allDone ? ' is-complete' : ''}`}>
           {totalCount > 0 ? `${doneCountAll}/${totalCount}` : '0'}
         </span>
@@ -486,7 +484,6 @@ function ListCard({
                   {([
                     { id: undefined, label: 'Checklist' },
                     { id: 'routine' as SectionKind, label: 'Daily routine' },
-                    { id: 'timeline' as SectionKind, label: 'Timebox list' },
                   ] as const).map((option) => (
                     <button
                       key={option.label}
@@ -717,7 +714,7 @@ function TaskRow({
   const tomatoes = task.pomodoroCompleted ?? 0;
 
   const suggested = inferSuggestedMinutes(task);
-  const hasMeta = task.startMin !== undefined || task.daypart !== undefined || task.priority !== undefined;
+  const hasMeta = task.daypart !== undefined || task.priority !== undefined;
 
   return (
     <li
@@ -803,11 +800,6 @@ function TaskRow({
         </span>
         {hasMeta && (
           <div className="task-meta-pills">
-            {task.startMin !== undefined && (
-              <button type="button" className="meta-pill is-time" onClick={() => onEditTask(task)}>
-                {formatTimeMin(task.startMin)}{task.durationMin ? ` · ${formatDuration(task.durationMin)}` : ''}
-              </button>
-            )}
             {task.daypart && (
               <button type="button" className="meta-pill is-daypart" onClick={() => onEditTask(task)}>
                 {DAYPART_LABELS[task.daypart]}

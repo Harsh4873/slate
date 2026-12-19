@@ -1,5 +1,4 @@
 import {
-  CalendarClock,
   ClipboardPaste,
   Flame,
   LayoutGrid,
@@ -16,8 +15,6 @@ import {
   Sparkles,
   Sun,
   Undo2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -47,7 +44,7 @@ import {
   playUncheckTick,
 } from './sound';
 import { useSlateStore } from './store';
-import { classifyTimebox, nowMinutesOfDay } from './timebox';
+import { nowMinutesOfDay } from './timebox';
 import { usePomodoro } from './usePomodoro';
 import { useSlateSync } from './useSlateSync';
 import { useViewportLock } from './useViewportLock';
@@ -57,10 +54,9 @@ import { ImportModal } from './views/ImportModal';
 import { SettingsModal } from './views/SettingsModal';
 import { StakesModal } from './views/StakesModal';
 import { TaskEditorModal } from './views/TaskEditorModal';
-import { TimeboxView } from './views/TimeboxView';
 import { TodayView } from './views/TodayView';
 
-type AppView = 'today' | 'timeline' | 'board';
+type AppView = 'today' | 'board';
 
 const THEME_COLOR = { light: '#f4f6fb', dark: '#0b0e14' } as const;
 
@@ -180,7 +176,6 @@ export default function App() {
 
   // Derived stats & daily history sync.
   const tasks = store.state?.tasks ?? [];
-  const sections = store.state?.sections ?? [];
   const stats = useMemo(() => computeTodayStats(tasks, nowMin), [tasks, nowMin]);
 
   useEffect(() => {
@@ -241,7 +236,6 @@ export default function App() {
     }
 
     const allCleared = allLive.length > 0 && allLive.every((item) => simulatedDoneIds.has(item.id));
-    const recovered = classifyTimebox({ ...task, done: false }, nowMinutesOfDay()) === 'slipped';
 
     const reward = applyCompletionReward(currentMomentum, task, Date.now(), {
       sectionCleared,
@@ -249,7 +243,6 @@ export default function App() {
       daypartCleared,
       daypartLabel,
       allCleared,
-      recovered,
     });
 
     updateMomentum(() => reward.nextMomentum);
@@ -277,26 +270,6 @@ export default function App() {
     store.addTask(sectionId, title, daypart ? { daypart } : undefined);
   }, [store.addTask]);
 
-  const handleAddTimebox = useCallback((suggestedStartMin: number) => {
-    const live = sections.filter((section) => !section.deleted);
-    const target = live.find((section) => section.kind === 'timeline')
-      ?? live.find((section) => section.kind !== 'routine')
-      ?? live[0];
-    const sectionId = target?.id ?? store.addSection('Daily timebox', 'timeline');
-    if (!sectionId) return;
-    const createdId = store.addTask(sectionId, 'Focus block', {
-      startMin: suggestedStartMin,
-      durationMin: 30,
-      color: '#4e5d94',
-    });
-    if (createdId) setEditingTaskId(createdId);
-  }, [sections, store.addSection, store.addTask]);
-
-  const handleScheduleExisting = useCallback((task: Task, startMin: number) => {
-    store.updateTask(task.id, { startMin, durationMin: task.durationMin ?? 30 });
-    pushUndo(`Scheduled “${task.title || 'task'}”`, () => store.updateTask(task.id, { startMin: undefined, durationMin: undefined }));
-  }, [store.updateTask, pushUndo]);
-
   const handleResetAll = useCallback(() => {
     const scope = sync.user ? 'across every signed-in device' : 'on this device';
     if (!window.confirm(`Clear all lists and tasks ${scope} and reset Slate to an empty Inbox?`)) return;
@@ -304,13 +277,10 @@ export default function App() {
     showToast('Slate reset to an empty Inbox');
   }, [sync.user, store.resetState, showToast]);
 
-  const createTypedSection = useCallback((kind?: 'routine' | 'timeline') => {
+  const createTypedSection = useCallback((kind?: 'routine') => {
     setNewMenuOpen(false);
     const id = store.addSection('', kind);
-    if (id && kind === 'timeline') {
-      handleAddTimebox(Math.round(nowMinutesOfDay() / 15) * 15 % 1440);
-      setView('timeline');
-    } else if (id && kind === 'routine') {
+    if (id && kind === 'routine') {
       setView('today');
     } else if (id) {
       setView('board');
@@ -320,7 +290,7 @@ export default function App() {
         title?.select();
       }, 0);
     }
-  }, [store.addSection, handleAddTimebox]);
+  }, [store.addSection]);
 
   if (!store.state) {
     return (
@@ -387,14 +357,6 @@ export default function App() {
           </button>
           <button
             type="button"
-            className={`view-tab${view === 'timeline' ? ' is-active' : ''}`}
-            aria-pressed={view === 'timeline'}
-            onClick={() => setView('timeline')}
-          >
-            <CalendarClock aria-hidden="true" /> <span>Timebox</span>
-          </button>
-          <button
-            type="button"
             className={`view-tab${view === 'board' ? ' is-active' : ''}`}
             aria-pressed={view === 'board'}
             onClick={() => setView('board')}
@@ -404,16 +366,6 @@ export default function App() {
         </nav>
 
         <div className="app-bar-tools">
-          <button
-            type="button"
-            className="icon-button icon-button-quiet"
-            aria-label={momentum.soundEnabled ? 'Mute reward chimes' : 'Enable reward chimes'}
-            aria-pressed={momentum.soundEnabled}
-            onClick={() => updateMomentum((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
-          >
-            {momentum.soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-          </button>
-
           <div className="new-menu-wrap" ref={newMenuRef}>
             <button
               type="button"
@@ -432,9 +384,6 @@ export default function App() {
                 </button>
                 <button type="button" className="list-menu-item" role="menuitem" onClick={() => createTypedSection('routine')}>
                   <ListChecks aria-hidden="true" /> New daily routine
-                </button>
-                <button type="button" className="list-menu-item" role="menuitem" onClick={() => createTypedSection('timeline')}>
-                  <CalendarClock aria-hidden="true" /> New timebox block
                 </button>
               </div>
             )}
@@ -503,29 +452,10 @@ export default function App() {
               onResetChecklist={handleResetChecklist}
               onAddTask={handleAddRoutineTask}
               onEditTask={(task) => setEditingTaskId(task.id)}
-              onUpdateTask={store.updateTask}
-              onAddTimebox={handleAddTimebox}
-              onScheduleExisting={handleScheduleExisting}
               onOpenStakes={() => setStakesOpen(true)}
               onOpenImport={() => setImportOpen(true)}
               onCreateRoutine={() => createTypedSection('routine')}
               onOpenBoard={() => setView('board')}
-            />
-          </div>
-        )}
-
-        {view === 'timeline' && (
-          <div className="board-inner">
-            <TimeboxView
-              tasks={state.tasks}
-              sections={state.sections}
-              nowMin={nowMin}
-              pomodoro={pomodoro}
-              onToggleTask={handleToggleTask}
-              onEditTask={(task) => setEditingTaskId(task.id)}
-              onUpdateTask={store.updateTask}
-              onAddTimebox={handleAddTimebox}
-              onScheduleExisting={handleScheduleExisting}
             />
           </div>
         )}

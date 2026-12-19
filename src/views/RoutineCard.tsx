@@ -49,7 +49,7 @@ export function RoutineCard({
   onAddTask: (sectionId: string, title: string, daypart?: Daypart) => void;
   onEditTask: (task: Task) => void;
 }) {
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState('');
   const liveTasks = sortByOrder(tasks.filter((task) => task.sectionId === section.id && !task.deleted));
   const total = liveTasks.length;
   const doneCount = liveTasks.filter((task) => task.done).length;
@@ -79,11 +79,11 @@ export function RoutineCard({
     onToggleTask(task, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   }
 
-  function submitDraft(key: string, daypart?: Daypart) {
-    const value = (drafts[key] ?? '').trim();
+  function submitDraft() {
+    const value = draft.trim();
     if (!value) return;
-    onAddTask(section.id, value, daypart);
-    setDrafts((prev) => ({ ...prev, [key]: '' }));
+    onAddTask(section.id, value, hasDayparts ? activePart : undefined);
+    setDraft('');
   }
 
   return (
@@ -92,27 +92,30 @@ export function RoutineCard({
       style={{ '--card-accent': section.color } as CSSProperties}
     >
       <header className="routine-header">
-        <div className="routine-title-block">
+        <div className="routine-header-top">
           <div className="routine-title-row">
             <span className="routine-dot" aria-hidden="true" />
             <h3>{section.title}</h3>
-            <span className={`routine-ratio${allDone ? ' is-complete' : ''}`}>
-              {doneCount}/{total}
-            </span>
           </div>
+          <span className={`routine-ratio${allDone ? ' is-complete' : ''}`}>
+            {doneCount}/{total}
+          </span>
+        </div>
+
+        <div className="routine-header-bottom">
           <div className="routine-progress-track" aria-hidden="true">
             <div className="routine-progress-fill" style={{ width: `${pct}%` }} />
           </div>
+          <button
+            type="button"
+            className="routine-reset-btn"
+            disabled={doneCount === 0}
+            onClick={() => onResetChecklist(section)}
+            title="Log progress and uncheck every item for a fresh day"
+          >
+            <RotateCcw aria-hidden="true" /> Reset
+          </button>
         </div>
-        <button
-          type="button"
-          className="routine-reset-btn"
-          disabled={doneCount === 0}
-          onClick={() => onResetChecklist(section)}
-          title="Log progress and uncheck every item for a fresh day"
-        >
-          <RotateCcw aria-hidden="true" /> Reset checklist
-        </button>
       </header>
 
       {allDone && (
@@ -212,18 +215,18 @@ export function RoutineCard({
           className="routine-quick-add"
           onSubmit={(event) => {
             event.preventDefault();
-            submitDraft('footer', hasDayparts ? activePart : undefined);
+            submitDraft();
           }}
         >
           <Plus aria-hidden="true" />
           <input
-            value={drafts.footer ?? ''}
+            value={draft}
             placeholder={hasDayparts ? `Add to ${DAYPART_LABELS[activePart]}…` : 'Add routine item…'}
             aria-label={`Add item to ${section.title}`}
             maxLength={400}
-            onChange={(event) => setDrafts((prev) => ({ ...prev, footer: event.target.value }))}
+            onChange={(event) => setDraft(event.target.value)}
           />
-          {(drafts.footer ?? '').trim() && (
+          {draft.trim() && (
             <button type="submit" className="chip-button is-selected">Add</button>
           )}
         </form>
